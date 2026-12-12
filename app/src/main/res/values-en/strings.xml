@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Daily Almanac</string>
+    <string name="widget_title">Almanac · Classic Scroll (4×2)</string>
+    <string name="widget_description">Full-width Neo-Chinese split card with Lunar date, Pillars, Suitability, and quick Note &amp; Ledger</string>
+    <string name="widget_square_title">Almanac · Desk Tile (2×2)</string>
+    <string name="widget_square_description">Compact 2×2 desk calendar tile with Lunar date, Day Pillar, and daily Suitability</string>
+    <string name="widget_schedule_title">Almanac · Schedule Board (4×3)</string>
+    <string name="widget_schedule_description">Combined Daily Almanac suitability, auspicious hours, and pending tasks dashboard</string>
+</resources>

@@ -1,0 +1,556 @@
+package com.example.huangli.ui.election
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.provider.CalendarContract
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.*
+import com.example.huangli.data.AppContainer
+import com.example.huangli.ui.i18n.AppLocalization
+import com.example.huangli.ui.i18n.I18nText as Text
+import com.example.huangli.ui.i18n.LocalAppLanguage
+import com.example.huangli.ui.i18n.resolveAuto
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.huangli.data.local.ElectionFavoritesRepository
+import com.example.huangli.domain.calculator.ElectionCalculator
+import com.example.huangli.domain.model.*
+import com.example.huangli.ui.common.BaziGlyphText
+import com.example.huangli.ui.common.GanzhiText
+import com.example.huangli.ui.common.fiveElementColor
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+
+@Composable
+fun ElectionScreen(
+    initialDate: LocalDate,
+    calculator: ElectionCalculator,
+    savedBazi: List<SavedBazi>,
+    personalBazi: SavedBazi? = null,
+    initialSavedId: String? = null,
+    contentPadding: PaddingValues,
+    onOpenDay: (LocalDate) -> Unit,
+    onBack: () -> Unit,
+) {
+    val vm: ElectionViewModel = viewModel(factory = remember(calculator) { viewModelFactory { initializer { ElectionViewModel(calculator) } } })
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val favoritesRepository = remember { AppContainer.electionFavoritesRepository(context.applicationContext) }
+    val favorites by favoritesRepository.state.collectAsStateWithLifecycle()
+    var activityName by rememberSaveable { mutableStateOf(ElectionActivity.ENTER_HOME.name) }
+    var customActivityInput by rememberSaveable { mutableStateOf("") }
+    var customFallbackTerm by rememberSaveable { mutableStateOf("祈福") }
+    val boundedInitialDate = initialDate.coerceIn(ElectionMinDate, ElectionMaxDate)
+    var startDay by rememberSaveable { mutableLongStateOf(boundedInitialDate.toEpochDay()) }
+    var endDay by rememberSaveable { mutableLongStateOf(boundedInitialDate.plusDays(29).coerceAtMost(ElectionMaxDate).toEpochDay()) }
+    var timeMode by rememberSaveable { mutableIntStateOf(1) }
+    var weekends by rememberSaveable { mutableStateOf(false) }
+    val availableBazi = listOfNotNull(personalBazi) + savedBazi
+    var participantIds by rememberSaveable { mutableStateOf(listOfNotNull(personalBazi?.id)) }
+    var previousPersonalId by rememberSaveable { mutableStateOf(personalBazi?.id) }
+    var excludeClashes by rememberSaveable { mutableStateOf(false) }
+    var showExcluded by rememberSaveable { mutableStateOf(false) }
+    var favoritesTab by rememberSaveable { mutableStateOf(!initialSavedId.isNullOrBlank()) }
+    var consumedInitialSavedId by rememberSaveable { mutableStateOf(false) }
+    var datePicker by rememberSaveable { mutableStateOf<String?>(null) }
+    var inputError by rememberSaveable { mutableStateOf<String?>(null) }
+    var selected by remember { mutableStateOf<SavedElection?>(null) }
+
+    LaunchedEffect(initialSavedId, favorites) {
+        if (!consumedInitialSavedId && !initialSavedId.isNullOrBlank()) {
+            favoritesTab = true
+            val decoded = runCatching { Uri.decode(initialSavedId) }.getOrDefault(initialSavedId)
+            val match = favorites.firstOrNull { it.id == initialSavedId || it.id == decoded }
+            if (match != null) {
+                selected = match
+                consumedInitialSavedId = true
+            }
+        }
+    }
+    val activity = ElectionActivity.valueOf(activityName)
+    val startDate = LocalDate.ofEpochDay(startDay)
+    val endDate = LocalDate.ofEpochDay(endDay)
+    val participants = availableBazi.filter { it.id in participantIds }
+    var previousParticipants by remember { mutableStateOf(participants) }
+    LaunchedEffect(availableBazi) {
+        val selectedPersonal = previousPersonalId != null && previousPersonalId in participantIds
+        val validIds = availableBazi.map { it.id }.toSet()
+        val updatedIds = participantIds.filter { it in validIds }.toMutableList()
+        if (selectedPersonal && personalBazi != null && personalBazi.id !in updatedIds) updatedIds.add(0, personalBazi.id)
+        if (updatedIds != participantIds) { vm.clear(); participantIds = updatedIds.take(2) }
+        previousPersonalId = personalBazi?.id
+    }
+    LaunchedEffect(participants) {
+        if (participants != previousParticipants) { vm.clear(); previousParticipants = participants }
+    }
+    fun change(block: () -> Unit) { vm.clear(); inputError = null; block() }
+
+    datePicker?.let { target ->
+        ElectionDatePicker(if (target == "start") startDate else endDate, onDismiss = { datePicker = null }) { date ->
+            change {
+                if (target == "start") {
+                    startDay = date.toEpochDay()
+                    if (endDay < startDay) endDay = (startDay + 29).coerceAtMost(ElectionMaxDate.toEpochDay())
+                } else endDay = date.toEpochDay()
+            }
+            datePicker = null
+        }
+    }
+
+    selected?.let { item ->
+        ElectionDetailSheet(
+            saved = item,
+            isFavorite = favorites.any { it.id == item.id },
+            onToggleFavorite = { favoritesRepository.toggle(item) },
+            onOpenDay = { selected = null; onOpenDay(item.slot.start.toLocalDate()) },
+            onCalendar = {
+                val slot = item.slot
+                val intent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI)
+                    .putExtra(CalendarContract.Events.TITLE, "${item.effectiveTitle} · 黄历择日")
+                    .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, slot.start.atZone(ChinaZone).toInstant().toEpochMilli())
+                    .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, slot.endExclusive.atZone(ChinaZone).toInstant().toEpochMilli())
+                    .putExtra(CalendarContract.Events.EVENT_TIMEZONE, ChinaZone.id)
+                    .putExtra(CalendarContract.Events.DESCRIPTION, "${slot.grade.displayName}；四柱 ${slot.pillars.joinToString(" ")}。请在日历中设置提醒并确认保存。")
+                try { context.startActivity(intent) } catch (_: ActivityNotFoundException) {
+                    Toast.makeText(context, AppLocalization.localize("未找到可添加日程的日历应用，可以先收藏此时段", AppContainer.personalizationRepository(context).state.value.language.resolveAuto()), Toast.LENGTH_LONG).show()
+                }
+            },
+            onDismiss = { selected = null },
+        )
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().testTag("election_screen"),
+        contentPadding = PaddingValues(16.dp, contentPadding.calculateTopPadding() + 10.dp, 16.dp, contentPadding.calculateBottomPadding() + 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回日历") }
+                Column(Modifier.weight(1f)) {
+                    Text("择吉日", style = MaterialTheme.typography.headlineMedium)
+                    Text("按事项选日 · 按日选时", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(!favoritesTab, { favoritesTab = false }, label = { Text("筛选日期") })
+                FilterChip(favoritesTab, { favoritesTab = true }, label = { Text("我的择日收藏 · ${favorites.size}") })
+            }
+        }
+        if (favoritesTab) {
+            if (favorites.isEmpty()) item { ElectionMessage("还没有择日收藏", "筛选后点击时段，在详情中收藏。") }
+            items(favorites, key = { "saved:${it.id}" }) { item ->
+                OutlinedCard(onClick = { selected = item }, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(item.effectiveTitle, fontWeight = FontWeight.Bold)
+                        Text("${item.slot.start.toLocalDate()}  ${timeRange(item.slot)}")
+                        GanzhiText("${item.slot.grade.displayName} · ${item.slot.pillars.joinToString(" ")}", color = gradeColor(item.slot.grade))
+                        Text(item.participants.joinToString("、").ifBlank { "通用黄历" }, fontSize = 12.sp)
+                        Text("已保存的筛选结果，点击查看依据或添加日程", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        } else {
+            item {
+                ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("要办什么事", style = MaterialTheme.typography.titleMedium)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ElectionActivity.entries.chunked(3).forEach { row ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    row.forEach { option ->
+                                        val isSelected = activity == option
+                                        Surface(
+                                            onClick = { change { activityName = option.name } },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                                            contentColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                                            border = BorderStroke(
+                                                width = 1.dp,
+                                                color = if (isSelected) MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant,
+                                            ),
+                                        ) {
+                                            Text(
+                                                text = option.displayName,
+                                                fontSize = 12.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                                            )
+                                        }
+                                    }
+                                    repeat(3 - row.size) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                        if (activity == ElectionActivity.CUSTOM) {
+                            val autoResolvedTerm = remember(customActivityInput) {
+                                ElectionCustomTermResolver.resolve(customActivityInput)
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    OutlinedTextField(
+                                        value = customActivityInput,
+                                        onValueChange = { next ->
+                                            change { customActivityInput = next.take(16) }
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("election_custom_input"),
+                                        label = { Text("输入自定义事项", maxLines = 1, softWrap = false) },
+                                        placeholder = { Text("如：提车、领证、理发、上梁、入学", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                        singleLine = true,
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        ElectionCustomTermResolver.QUICK_SUGGESTIONS.forEach { suggestion ->
+                                            val chosen = customActivityInput.trim() == suggestion
+                                            Surface(
+                                                onClick = { change { customActivityInput = suggestion } },
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = if (chosen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                                                border = BorderStroke(
+                                                    width = 0.8.dp,
+                                                    color = if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                                ),
+                                            ) {
+                                                Text(
+                                                    text = suggestion,
+                                                    fontSize = 11.sp,
+                                                    color = if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (autoResolvedTerm != null) {
+                                        Text(
+                                            text = "对应传统黄历宜忌词：$autoResolvedTerm",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    } else if (customActivityInput.isNotBlank()) {
+                                        Text(
+                                            text = "请选择参照的传统宜忌类别：",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            ElectionCustomTermResolver.FALLBACK_CLASSICAL_TERMS.forEach { (termKey, desc) ->
+                                                val chosen = customFallbackTerm == termKey
+                                                FilterChip(
+                                                    selected = chosen,
+                                                    onClick = { change { customFallbackTerm = termKey } },
+                                                    label = { Text(desc, fontSize = 11.sp, maxLines = 1, softWrap = false) },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Text("日期范围", style = MaterialTheme.typography.titleMedium)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton({ datePicker = "start" }, modifier = Modifier.weight(1f)) { Text("$startDate", fontSize = 12.sp) }
+                            OutlinedButton({ datePicker = "end" }, modifier = Modifier.weight(1f)) { Text("$endDate", fontSize = 12.sp) }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(30L, 90L).forEach { days ->
+                                FilterChip(endDay - startDay == days - 1, { change { endDay = (startDay + days - 1).coerceAtMost(ElectionMaxDate.toEpochDay()) } }, label = { Text("${days}天") })
+                            }
+                        }
+                        Text("可用时段", style = MaterialTheme.typography.titleMedium)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("全天", "白天 7—21时", "9—18时").forEachIndexed { index, label ->
+                                FilterChip(timeMode == index, { change { timeMode = index } }, label = { Text(label) })
+                            }
+                        }
+                        ElectionSwitch("只看周末", weekends) { change { weekends = it } }
+                        HorizontalDivider()
+                        Text("出生命盘对照（可选）", style = MaterialTheme.typography.titleMedium)
+                        Text(if (personalBazi == null) "不选则按通用黄历筛选；最多选两人，婚嫁可对照双方。" else "已提供我的出生资料，可切换通用黄历或选择其他命盘；最多两人。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        if (availableBazi.isEmpty()) Text("在“我的”设置出生资料，或在八字排盘中收藏出生信息，即可在这里调用。", fontSize = 12.sp)
+                        else {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(participantIds.isEmpty(), { change { participantIds = emptyList() } }, label = { Text("通用黄历") })
+                                availableBazi.forEach { saved ->
+                                    FilterChip(saved.id in participantIds, {
+                                        change {
+                                            participantIds = if (saved.id in participantIds) participantIds - saved.id
+                                            else (participantIds + saved.id).takeLast(2)
+                                        }
+                                    }, label = {
+                                        val lang = LocalAppLanguage.current
+                                        Column {
+                                            androidx.compose.material3.Text(
+                                                text = AppLocalization.localizePersonLabel(saved.label, lang),
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text("${saved.birthDate} ${"%02d:%02d".format(saved.birthHour, saved.birthMinute)}", fontSize = 10.sp, maxLines = 1, softWrap = false)
+                                        }
+                                    })
+                                }
+                            }
+                        }
+                        if (participants.isNotEmpty()) {
+                            ElectionSwitch("排除冲所选命盘年支、日支的时段", excludeClashes) { change { excludeClashes = it } }
+                            Text("个人对照显示十神和冲合关系；优先级以事项宜忌为主。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        inputError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                        Button(onClick = {
+                            val time = when (timeMode) { 0 -> 0 to 24; 1 -> 7 to 21; else -> 9 to 18 }
+                            val customTrimmed = customActivityInput.trim()
+                            if (activity == ElectionActivity.CUSTOM && customTrimmed.isBlank()) {
+                                inputError = "请输入自定义事项名称"
+                                return@Button
+                            }
+                            val resolvedCustomTerm = if (activity == ElectionActivity.CUSTOM) {
+                                ElectionCustomTermResolver.resolve(customTrimmed) ?: customFallbackTerm
+                            } else {
+                                ""
+                            }
+                            runCatching {
+                                ElectionRequest(
+                                    activity = activity,
+                                    startDate = startDate,
+                                    endDate = endDate,
+                                    weekendsOnly = weekends,
+                                    startHour = time.first,
+                                    endHour = time.second,
+                                    participants = participants,
+                                    excludePersonalClashes = excludeClashes,
+                                    customTitle = if (activity == ElectionActivity.CUSTOM) customTrimmed else "",
+                                    customTerm = resolvedCustomTerm,
+                                )
+                            }
+                                .onSuccess { inputError = null; vm.search(it) }
+                                .onFailure { inputError = it.message }
+                        }, enabled = !state.loading, modifier = Modifier.fillMaxWidth().testTag("election_search")) { Text("开始择日") }
+                    }
+                }
+            }
+            if (state.loading) item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("正在筛选 ${state.completed}/${state.total} 天", modifier = Modifier.weight(1f))
+                        TextButton(onClick = vm::clear) { Text("取消") }
+                    }
+                }
+            }
+            state.error?.let { error -> item { ElectionMessage("筛选未完成", error) } }
+            val result = state.result
+            if (result != null) {
+                val preferred = result.days.count { it.grade == ElectionGrade.PREFERRED }
+                val alternatives = result.days.count { it.grade == ElectionGrade.ALTERNATIVE }
+                val displayed = result.days.filter { showExcluded || it.grade in setOf(ElectionGrade.PREFERRED, ElectionGrade.ALTERNATIVE) }
+                item {
+                    Column(Modifier.testTag("election_results"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("${result.request.effectiveTitle} · 筛选结果", style = MaterialTheme.typography.titleLarge)
+                        Text("优先 $preferred 天 · 备选 $alternatives 天 · 扫描 ${result.scannedDays} 天")
+                        Text("${result.request.startDate} 至 ${result.request.endDate} · 北京时间", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        ElectionSwitch("显示资料不足及未入选的日期、时段", showExcluded) { showExcluded = it }
+                    }
+                }
+                if (displayed.isEmpty()) item { ElectionMessage("暂无符合条件的日期", "可以查看未入选原因，或调整事项、日期范围与可用时段。") }
+                items(displayed, key = { "day:${it.date}" }) { day ->
+                    ElectionDayCard(day, showExcluded) { slot ->
+                        val actKey = if (result.request.customTitle.isNotBlank()) {
+                            "${result.request.activity.name}(${result.request.effectiveTitle}|${result.request.effectiveTerm})"
+                        } else {
+                            result.request.activity.name
+                        }
+                        selected = SavedElection(
+                            id = "$actKey:${slot.id}:${result.request.participants.map { it.id }.sorted().joinToString(";")}:${result.ruleVersion}",
+                            activity = result.request.activity,
+                            participants = result.request.participants.map { "${it.label} · ${it.birthDate}" },
+                            slot = slot,
+                            ruleVersion = result.ruleVersion,
+                            customTitle = result.request.customTitle,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ElectionSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, modifier = Modifier.weight(1f), fontSize = 13.sp)
+        Switch(checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun ElectionMessage(title: String, text: String) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, fontWeight = FontWeight.Bold); Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ElectionDayCard(day: ElectionDayResult, showExcluded: Boolean, onSlot: (ElectionSlot) -> Unit) {
+    val slots = day.slots.filter { showExcluded || it.grade in setOf(ElectionGrade.PREFERRED, ElectionGrade.ALTERNATIVE) }
+    ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(day.date.format(DateTimeFormatter.ofPattern("M月d日 E", java.util.Locale.CHINA)), style = MaterialTheme.typography.titleLarge)
+            GanzhiText("${day.slots.first().lunarText} · 日柱 ${day.slots.map { it.pillars[2] }.distinct().joinToString(" / ")}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(day.grade.displayName, color = gradeColor(day.grade), fontWeight = FontWeight.Bold)
+            slots.forEach { slot ->
+                OutlinedCard(onClick = { onSlot(slot) }, modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, gradeColor(slot.grade).copy(alpha = 0.3f))) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        GanzhiText("${timeRange(slot)}  ${slot.pillars[3]}时", fontWeight = FontWeight.Bold)
+                        Text("${slot.grade.displayName} · 日${slot.dayVerdict.displayName} / 时${slot.hourVerdict.displayName} · ${slot.deity}", fontSize = 12.sp, color = gradeColor(slot.grade))
+                        Text("查看依据与排盘 ›", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ElectionDetailSheet(saved: SavedElection, isFavorite: Boolean, onToggleFavorite: () -> Unit, onOpenDay: () -> Unit, onCalendar: () -> Unit, onDismiss: () -> Unit) {
+    val slot = saved.slot
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.94f)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${saved.effectiveTitle} · 时段依据", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                TextButton(onDismiss) { Text("关闭") }
+            }
+            LazyColumn(Modifier.weight(1f).testTag("election_detail"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item {
+                    Text("${slot.start.toLocalDate()}  ${timeRange(slot)}", style = MaterialTheme.typography.titleMedium)
+                    Text(slot.grade.displayName, color = gradeColor(slot.grade), fontWeight = FontWeight.Bold)
+                }
+                item {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        slot.pillars.forEachIndexed { index, pillar ->
+                            Surface(Modifier.weight(1f), color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp)) {
+                                Column(Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(listOf("年柱", "月柱", "日柱", "时柱")[index], fontSize = 12.sp)
+                                    BaziGlyphText(pillar.take(1), color = fiveElementColor(pillar.take(1)), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                    BaziGlyphText(pillar.takeLast(1), color = fiveElementColor(pillar.takeLast(1)), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onToggleFavorite, Modifier.weight(1f)) { Text(if (isFavorite) "取消收藏" else "收藏时段") }
+                        OutlinedButton(onOpenDay, Modifier.weight(1f)) { Text("查看当日黄历") }
+                    }
+                    if (slot.grade == ElectionGrade.PREFERRED || slot.grade == ElectionGrade.ALTERNATIVE) {
+                        Button(onCalendar, Modifier.fillMaxWidth()) { Text("添加到系统日历") }
+                        Text("在日历中选择提醒时间并确认保存。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                items(slot.evidence) { evidence ->
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(evidence.title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text(evidence.detail, fontSize = 14.sp)
+                        Text("${evidence.source} · ${evidence.ruleId}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (slot.personalNotes.isNotEmpty()) {
+                    item { Text("所选命盘关系对照", style = MaterialTheme.typography.titleMedium) }
+                    items(slot.personalNotes) { Text(it, fontSize = 13.sp) }
+                }
+                item { Text("规则版本 ${saved.ruleVersion}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ElectionDatePicker(initial: LocalDate, onDismiss: () -> Unit, onDate: (LocalDate) -> Unit) {
+    val state = rememberDatePickerState(initialSelectedDateMillis = initial.coerceIn(ElectionMinDate, ElectionMaxDate).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(), yearRange = 1900..2100)
+    DatePickerDialog(onDismissRequest = onDismiss, confirmButton = {
+        TextButton(onClick = { state.selectedDateMillis?.let { onDate(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) } }, enabled = state.selectedDateMillis != null) { Text("确定") }
+    }, dismissButton = { TextButton(onDismiss) { Text("取消") } }) { DatePicker(state) }
+}
+
+@Composable
+private fun gradeColor(grade: ElectionGrade) = when (grade) {
+    ElectionGrade.PREFERRED -> MaterialTheme.colorScheme.secondary
+    ElectionGrade.ALTERNATIVE -> MaterialTheme.colorScheme.primary
+    ElectionGrade.INSUFFICIENT -> MaterialTheme.colorScheme.onSurfaceVariant
+    ElectionGrade.REJECTED -> MaterialTheme.colorScheme.error
+}
+
+private fun timeRange(slot: ElectionSlot): String {
+    fun clock(time: LocalDateTime) = time.format(DateTimeFormatter.ofPattern(if (time.second == 0) "HH:mm" else "HH:mm:ss"))
+    val end = if (slot.endExclusive.toLocalDate() == slot.start.toLocalDate()) clock(slot.endExclusive) else "次日${clock(slot.endExclusive)}"
+    return "${clock(slot.start)}—$end"
+}
+
+private val ChinaZone = ZoneId.of("Asia/Shanghai")
+private val ElectionMinDate = LocalDate.of(1900, 1, 1)
+private val ElectionMaxDate = LocalDate.of(2100, 12, 31)

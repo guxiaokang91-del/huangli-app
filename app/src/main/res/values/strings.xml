@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">每日黄历</string>
+    <string name="widget_title">今日黄历 · 经典通书 (4×2)</string>
+    <string name="widget_description">新中式左右双栏满宽横卡，展示公农历、干支宜忌与快捷记事记账</string>
+    <string name="widget_square_title">今日黄历 · 岁时台历 (2×2)</string>
+    <string name="widget_square_description">精致东方手撕台历方卡，展示今日农历、日柱与核心宜忌</string>
+    <string name="widget_schedule_title">今日黄历 · 黄历日程 (4×3)</string>
+    <string name="widget_schedule_description">黄历宜忌、今日吉时与待办日程一体化桌面看板</string>
+</resources>

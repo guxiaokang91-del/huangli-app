@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_schedule_description"
+    android:initialLayout="@layout/widget_huangli_schedule"
+    android:minWidth="270dp"
+    android:minHeight="195dp"
+    android:minResizeWidth="220dp"
+    android:minResizeHeight="160dp"
+    android:maxResizeWidth="600dp"
+    android:maxResizeHeight="420dp"
+    android:previewImage="@drawable/widget_preview_schedule"
+    android:previewLayout="@layout/widget_huangli_schedule"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="3"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />
