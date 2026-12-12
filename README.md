@@ -1,50 +1,58 @@
-# 每日黄历 Android App
+# 每日黄历（Daily Almanac）Android App
 
-当前版本 0.21.0：大运流年旺衰卡明示原局与动态生扶比例、新增干支的生扶克泄耗与合冲抵消，并按综合用神换算到生扶 50% 所需的具体规则力量。历史应期修正了 2021 进财漏判和 2007 婚姻强应期；我的出生资料可保存婚姻状态与实际结婚年，已婚后的年份不再误提示首次结婚。
+[![官方网站](https://img.shields.io/badge/官方网站-hl.srzxkj.com-B83227?style=flat-square)](https://hl.srzxkj.com/)
+[![最新版本](https://img.shields.io/badge/Version-v0.35.8-1F9D63?style=flat-square)](https://hl.srzxkj.com/)
+[![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84?style=flat-square)](https://hl.srzxkj.com/)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=flat-square)](https://hl.srzxkj.com/)
 
-Kotlin 与 Jetpack Compose 编写的本地黄历应用，可直接使用 Android Studio 打开。
+> **官方网站 & 正式版下载**：[每日黄历官网（https://hl.srzxkj.com）](https://hl.srzxkj.com/)  
+> 在线体验传统万年历、今日黄历宜忌、二十四节气、择吉日、八字排盘与客户端最新安装包下载，请访问 **[hl.srzxkj.com](https://hl.srzxkj.com/)**。
 
-## 已完成功能
+**每日黄历（Daily Almanac）** 是一款使用 Kotlin 与 Jetpack Compose 开发的现代传统历法与生活效率 Android 应用，融合传统黄历宜忌、节气历法、传统择吉、八字排盘、日程记事与多币种记账功能，支持简体中文、繁体中文与英文三语界面，并支持加密云端备份。
 
-- 今日与月历性能：启动先显示今日详情，再准备当月；月览仅计算公历、农历、节气/普通节日标记及日柱，点开日期仍计算完整宜忌、神煞、道佛节日和十二时辰。同一月份复用缓存，当前月完成后后台预取前后月。切月先显示整月公历数字，再一次性补齐农历和日柱。
-- 人生走势图：默认20—60虚岁，共41年；分别列出进财、破财、婚姻关系应期和桃花的具体年份。“婚姻发生应期”与“婚姻质量”分开判断；已婚资料中，后续引动只显示夫妻关系或家庭共同事项，不再说成首次结婚。桃花区分正缘倾向、社交、复杂三类并标明子午卯酉；月份按节气交接。详见 [EVENT_ENGINE_DESIGN.md](docs/EVENT_ENGINE_DESIGN.md)。
-- 我的出生资料：公农历双向换算、当年闰月选择、大小月校验、独立保存；新增未婚/已婚状态与实际结婚年，用于区分历史婚姻应期和已婚后关系变化。“我的排盘”“我的择吉日”可快捷调用。
-- 择吉日：入宅、移徙、嫁娶、开市、出行、立券六类事项；自选日期、30/90天、周末、白天/全天；日时宜忌冲突以忌优先，未列出不判为宜。按优先候选、备选、资料不足、不建议分级，支持查看排盘、依据、收藏及系统日历入口。
-- 择日命盘对照：默认选用我的出生资料，可切换通用黄历或其他收藏命盘，最多两份；显示日时十神与六合、冲刑破害明细，可选择排除冲原局年支、日支的时段。大运与喜用综合个人择日评分尚未启用。
+---
 
-- 今日黄历：农历、道历日期、佛历日期、干支、节气、普通节日、道教节日、佛教节日、生肖、星宿、胎神、冲煞、吉凶神、物候和节气交接等日课信息；宗教节日支持点击查看说明与日期依据。
-- 宜忌释义：点击宜忌词条查看含义与当天判定依据。
-- 十二时辰：完整显示早晚子时、时柱、天神、黄黑道、吉凶、冲煞和时辰宜忌；吉神可点击查看说明。
-- 黄历月览：月份切换、日期选择，日期数字旁纵排显示当日日柱。
-- 八字排盘：精确选择出生日期、小时和分钟，显示四柱、十神、藏干、纳音、空亡、胎元、命宫和身宫。
-- 命盘分析：显示日主身强身弱、月令格局、禄神、五鬼、天乙贵人与文昌；禄神及天乙贵人受刑冲破害时标红，天乙贵人同时显示生肖。
-- 四柱神煞：逐柱匹配 51 类常用吉神、凶煞与中性神煞，支持点击查看含义和命中依据。
-- 称骨：显示年、月、日、时四项骨重、总骨重和对应称骨歌。
-- 大运流年：显示起运时刻与顺逆排；进入排盘或点击“调用我的出生资料”时，自动定位今天所在的大运、流年、节令流月和流日，并把选中项滚到可见位置。流年按原局、大运、流年六柱动态重算旺衰，结果显示在大运神煞上方；联动显示四层运势与原局八柱排盘、干支作用和神煞。
-- 旺衰距离：完整指导与流年旺衰卡均显示生扶/克泄耗的当前比例和有效力，并按综合用神换算到生扶 50% 所需的具体规则力量。它是可解释尺度，不是现实身体能量。
-- 收藏：收藏当前命盘，并可从“我的”页面恢复或删除。
-- 每日提醒：黄历提醒与“方向旺财”独立开关和时间；方向旺财优先按我的出生资料匹配方位，未设置个人档案的旧用户沿用最近命盘，设备重启后自动恢复已开启的提醒。
-- 个性化：称呼、默认性别、跟随系统/浅色/深色主题和大号字体。
+## 官方入口与相关链接
 
-## 打开与运行
+- **每日黄历官方网站**：[https://hl.srzxkj.com](https://hl.srzxkj.com/)
+- **最新版本下载与更新日志**：[https://hl.srzxkj.com/](https://hl.srzxkj.com/)
+- **账号与隐私数据管理**：[https://hl.srzxkj.com/delete-account](https://hl.srzxkj.com/delete-account)
 
-1. 在 Android Studio 中选择 **Open**，打开本目录。
-2. Gradle JDK 选择 **Embedded JDK**。
-3. 连接 Android 8.0（API 26）或更高版本设备并运行 app。
+---
 
-PowerShell 构建命令：
+## 核心功能特性（v0.35.8）
 
-~~~powershell
-$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
-.\gradlew.bat testDebugUnitTest assembleDebug lintDebug
-~~~
+- **今日黄历与月览**：农历、道历、佛历、干支、二十四节气、传统与宗教节日、生肖、二十八星宿、胎神、冲煞、吉凶神、彭祖百忌、物候与十二时辰吉凶；月历高速缓存预取，支持纵排日柱展示。
+- **传统择吉日**：覆盖入宅、移徙、嫁娶、开市、出行、立券等常用事项及自定义事项参照，支持 30/90 天与周末/时段筛选，可联动个人出生资料排除冲年支/日支时段。
+- **八字排盘与大运流年**：支持精确到分钟的公农历排盘，包含四柱、十神、藏干、纳音、空亡、胎元、命宫、身宫、51 类四柱神煞、称骨、旺衰喜用分析、大运流年流月流日及人生走势图。详见 [EVENT_ENGINE_DESIGN.md](docs/EVENT_ENGINE_DESIGN.md) 与 [BAZI_STRENGTH_USE_GOD_ENGINE.md](docs/BAZI_STRENGTH_USE_GOD_ENGINE.md)。
+- **日程记事与桌面小组件**：支持单次与周期批量提醒（每日/每周/每月固定日/每年）、分类标签、置顶管理与多尺寸桌面黄历小组件。
+- **多币种生活记账与小票识别**：支持多币种记账、收支分类统计、月度预算监控、本地 OCR 小票识别与 CSV 导出。
+- **隐私安全与加密云备份**：支持 4 位数字密码锁 + 指纹/面容生物识别锁；云端备份采用端到端 `AES-256-GCM` 加密，保障记事、账本与个人档案安全。
+- **简 / 繁 / 英三语原生适配**：完整支持简体中文、传统中文自然转换与英文界面（英文模式下八字四柱干支保留原汁原味汉字）。
 
-Debug APK：app/build/outputs/apk/debug/app-debug.apk
+---
 
-## 版本
+## 本地构建与运行
 
-- App 0.21.0
-- compileSdk / targetSdk 37，minSdk 26
-- Tyme4j 1.5.1
+1. 使用 Android Studio 打开本项目目录。
+2. Gradle JDK 选择 **Embedded JDK（JDK 17+）**。
+3. 连接 Android 8.0（API 26）及以上设备或模拟器即可运行。
 
-第三方许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+PowerShell 构建与测试命令：
+
+```powershell
+.\gradlew.bat :app:testOfficialDebugUnitTest :app:assembleOfficialRelease :app:bundlePlayRelease
+```
+
+---
+
+## 技术栈与版本信息
+
+- **App 版本**：`v0.35.8`（`versionCode 81`）
+- **多渠道架构**：`official`（官网直装版）与 `play`（Google Play 16 KB 页大小合规 AAB，`targetSdk = 36`）
+- **核心算法库**：Tyme4j 1.5.1
+- **第三方开源许可**：见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+
+---
+
+更多历法说明、功能介绍与官方正式版安装包，欢迎访问 **[每日黄历官网 · https://hl.srzxkj.com](https://hl.srzxkj.com/)**。
