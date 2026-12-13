@@ -449,15 +449,12 @@ private fun Activity.setLightStatusBarIcons(light: Boolean) {
         } else {
             SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         },
+        navigationBarStyle = SystemBarStyle.auto(
+            android.graphics.Color.TRANSPARENT,
+            android.graphics.Color.TRANSPARENT,
+        ),
     )
-    val decorView = window.decorView
-    WindowCompat.getInsetsController(window, decorView).isAppearanceLightStatusBars = light
-    @Suppress("DEPRECATION")
-    decorView.systemUiVisibility = if (light) {
-        decorView.systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-    } else {
-        decorView.systemUiVisibility and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
-    }
+    WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = light
 }
 
 @Composable

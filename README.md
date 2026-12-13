@@ -1,7 +1,7 @@
 # 每日黄历（Daily Almanac）Android App
 
 [![官方网站](https://img.shields.io/badge/官方网站-hl.srzxkj.com-B83227?style=flat-square)](https://hl.srzxkj.com/)
-[![最新版本](https://img.shields.io/badge/Version-v0.35.8-1F9D63?style=flat-square)](https://hl.srzxkj.com/)
+[![最新版本](https://img.shields.io/badge/Version-v0.35.9-1F9D63?style=flat-square)](https://hl.srzxkj.com/)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84?style=flat-square)](https://hl.srzxkj.com/)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=flat-square)](https://hl.srzxkj.com/)
 
@@ -20,7 +20,7 @@
 
 ---
 
-## 核心功能特性（v0.35.8）
+## 核心功能特性（v0.35.9）
 
 - **今日黄历与月览**：农历、道历、佛历、干支、二十四节气、传统与宗教节日、生肖、二十八星宿、胎神、冲煞、吉凶神、彭祖百忌、物候与十二时辰吉凶；月历高速缓存预取，支持纵排日柱展示。
 - **传统择吉日**：覆盖入宅、移徙、嫁娶、开市、出行、立券等常用事项及自定义事项参照，支持 30/90 天与周末/时段筛选，可联动个人出生资料排除冲年支/日支时段。
@@ -48,7 +48,7 @@ PowerShell 构建与测试命令：
 
 ## 技术栈与版本信息
 
-- **App 版本**：`v0.35.8`（`versionCode 81`）
+- **App 版本**：`v0.35.9`（`versionCode 82`）
 - **多渠道架构**：`official`（官网直装版）与 `play`（Google Play 16 KB 页大小合规 AAB，`targetSdk = 36`）
 - **核心算法库**：Tyme4j 1.5.1
 - **第三方开源许可**：见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
