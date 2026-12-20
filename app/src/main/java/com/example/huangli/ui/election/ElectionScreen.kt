@@ -523,10 +523,10 @@ private fun ElectionDayCard(day: ElectionDayResult, showExcluded: Boolean, onSlo
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val lunarDayLabel = day.slots.first().lunarText.ifBlank { NoteBatchGenerator.formatLunarShort(day.date) }
             Text(
-                text = "${day.date.format(DateTimeFormatter.ofPattern("yyyy年M月d日 E", java.util.Locale.CHINA))} · $lunarDayLabel",
+                text = day.date.format(DateTimeFormatter.ofPattern("yyyy年M月d日 E", java.util.Locale.CHINA)),
                 style = MaterialTheme.typography.titleLarge,
             )
-            GanzhiText("农历 $lunarDayLabel · 日柱 ${day.slots.map { it.pillars[2] }.distinct().joinToString(" / ")}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            GanzhiText("$lunarDayLabel · 日柱 ${day.slots.map { it.pillars[2] }.distinct().joinToString(" / ")}", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(day.grade.displayName, color = gradeColor(day.grade), fontWeight = FontWeight.Bold)
             slots.forEach { slot ->
                 OutlinedCard(onClick = { onSlot(slot) }, modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, gradeColor(slot.grade).copy(alpha = 0.3f))) {
