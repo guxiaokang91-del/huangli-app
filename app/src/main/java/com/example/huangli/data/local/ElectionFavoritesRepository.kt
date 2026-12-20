@@ -55,7 +55,8 @@ class ElectionFavoritesRepository(context: Context) {
             .put("customTitle", saved.customTitle)
             .put("participants", JSONArray(saved.participants)).put("version", saved.ruleVersion)
             .put("start", slot.start.toString()).put("end", slot.endExclusive.toString())
-            .put("pillars", JSONArray(slot.pillars)).put("lunar", slot.lunarText).put("deity", slot.deity)
+            .put("solarDate", slot.start.toLocalDate().toString())
+            .put("pillars", JSONArray(slot.pillars)).put("lunar", slot.lunarText.ifBlank { NoteBatchGenerator.formatLunarShort(slot.start.toLocalDate()) }).put("deity", slot.deity)
             .put("yellow", slot.yellowPath).put("day", slot.dayVerdict.name).put("hour", slot.hourVerdict.name)
             .put("grade", slot.grade.name).put("personal", JSONArray(slot.personalNotes))
             .put("evidence", JSONArray().apply {

@@ -9,11 +9,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material3.*
 import com.example.huangli.data.AppContainer
 import com.example.huangli.ui.i18n.AppLocalization
@@ -36,6 +38,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.huangli.data.local.ElectionFavoritesRepository
+import com.example.huangli.data.real.BirthProfileCalendar
 import com.example.huangli.domain.calculator.ElectionCalculator
 import com.example.huangli.domain.model.*
 import com.example.huangli.ui.common.BaziGlyphText
@@ -80,6 +83,7 @@ fun ElectionScreen(
     var favoritesTab by rememberSaveable { mutableStateOf(!initialSavedId.isNullOrBlank()) }
     var consumedInitialSavedId by rememberSaveable { mutableStateOf(false) }
     var datePicker by rememberSaveable { mutableStateOf<String?>(null) }
+    var useLunarRangePicker by rememberSaveable { mutableStateOf(false) }
     var inputError by rememberSaveable { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<SavedElection?>(null) }
 
@@ -113,7 +117,12 @@ fun ElectionScreen(
     fun change(block: () -> Unit) { vm.clear(); inputError = null; block() }
 
     datePicker?.let { target ->
-        ElectionDatePicker(if (target == "start") startDate else endDate, onDismiss = { datePicker = null }) { date ->
+        ElectionDatePicker(
+            initial = if (target == "start") startDate else endDate,
+            initialLunarMode = useLunarRangePicker,
+            onDismiss = { datePicker = null },
+        ) { date, pickedLunar ->
+            useLunarRangePicker = pickedLunar
             change {
                 if (target == "start") {
                     startDay = date.toEpochDay()
@@ -130,14 +139,31 @@ fun ElectionScreen(
             isFavorite = favorites.any { it.id == item.id },
             onToggleFavorite = { favoritesRepository.toggle(item) },
             onOpenDay = { selected = null; onOpenDay(item.slot.start.toLocalDate()) },
+            onSaveToNotes = {
+                val slot = item.slot
+                val solarDate = slot.start.toLocalDate()
+                val lunarFull = slot.lunarText.ifBlank { NoteBatchGenerator.formatLunarShort(solarDate) }
+                val note = CalendarNote(
+                    id = java.util.UUID.randomUUID().toString(),
+                    date = solarDate,
+                    title = "${item.effectiveTitle} · 择吉日",
+                    content = "阳历：$solarDate ${timeRange(slot)}\n农历：$lunarFull\n评级：${slot.grade.displayName} · 四柱：${slot.pillars.joinToString(" ")}",
+                    tag = "择吉",
+                    repeatRuleLabel = NoteBatchGenerator.formatLunarShort(solarDate),
+                )
+                AppContainer.dailyRecordsRepository(context).upsertNote(note)
+                Toast.makeText(context, "已保存到记事（含阳历 + 农历日期）", Toast.LENGTH_SHORT).show()
+            },
             onCalendar = {
                 val slot = item.slot
+                val solarDate = slot.start.toLocalDate()
+                val lunarFull = slot.lunarText.ifBlank { NoteBatchGenerator.formatLunarShort(solarDate) }
                 val intent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI)
-                    .putExtra(CalendarContract.Events.TITLE, "${item.effectiveTitle} · 黄历择日")
+                    .putExtra(CalendarContract.Events.TITLE, "${item.effectiveTitle}（$lunarFull）· 黄历择日")
                     .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, slot.start.atZone(ChinaZone).toInstant().toEpochMilli())
                     .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, slot.endExclusive.atZone(ChinaZone).toInstant().toEpochMilli())
                     .putExtra(CalendarContract.Events.EVENT_TIMEZONE, ChinaZone.id)
-                    .putExtra(CalendarContract.Events.DESCRIPTION, "${slot.grade.displayName}；四柱 ${slot.pillars.joinToString(" ")}。请在日历中设置提醒并确认保存。")
+                    .putExtra(CalendarContract.Events.DESCRIPTION, "阳历：$solarDate ${timeRange(slot)}\n农历：$lunarFull\n${slot.grade.displayName}；四柱 ${slot.pillars.joinToString(" ")}。请在日历中设置提醒并确认保存。")
                 try { context.startActivity(intent) } catch (_: ActivityNotFoundException) {
                     Toast.makeText(context, AppLocalization.localize("未找到可添加日程的日历应用，可以先收藏此时段", AppContainer.personalizationRepository(context).state.value.language.resolveAuto()), Toast.LENGTH_LONG).show()
                 }
@@ -172,7 +198,13 @@ fun ElectionScreen(
                 OutlinedCard(onClick = { selected = item }, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(item.effectiveTitle, fontWeight = FontWeight.Bold)
-                        Text("${item.slot.start.toLocalDate()}  ${timeRange(item.slot)}")
+                        Text("阳历 ${item.slot.start.toLocalDate()}  ${timeRange(item.slot)}")
+                        Text(
+                            text = "农历 ${item.slot.lunarText.ifBlank { NoteBatchGenerator.formatLunarShort(item.slot.start.toLocalDate()) }}",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium,
+                        )
                         GanzhiText("${item.slot.grade.displayName} · ${item.slot.pillars.joinToString(" ")}", color = gradeColor(item.slot.grade))
                         Text(item.participants.joinToString("、").ifBlank { "通用黄历" }, fontSize = 12.sp)
                         Text("已保存的筛选结果，点击查看依据或添加日程", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -307,10 +339,38 @@ fun ElectionScreen(
                                 }
                             }
                         }
-                        Text("日期范围", style = MaterialTheme.typography.titleMedium)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("日期范围", style = MaterialTheme.typography.titleMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FilterChip(!useLunarRangePicker, { useLunarRangePicker = false }, label = { Text("按公历", fontSize = 12.sp) })
+                                FilterChip(useLunarRangePicker, { useLunarRangePicker = true }, label = { Text("按农历", fontSize = 12.sp) })
+                            }
+                        }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton({ datePicker = "start" }, modifier = Modifier.weight(1f)) { Text("$startDate", fontSize = 12.sp) }
-                            OutlinedButton({ datePicker = "end" }, modifier = Modifier.weight(1f)) { Text("$endDate", fontSize = 12.sp) }
+                            OutlinedButton(
+                                onClick = { datePicker = "start" },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("$startDate", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text(NoteBatchGenerator.formatLunarShort(startDate), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = { datePicker = "end" },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("$endDate", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text(NoteBatchGenerator.formatLunarShort(endDate), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(30L, 90L).forEach { days ->
@@ -408,7 +468,11 @@ fun ElectionScreen(
                     Column(Modifier.testTag("election_results"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("${result.request.effectiveTitle} · 筛选结果", style = MaterialTheme.typography.titleLarge)
                         Text("优先 $preferred 天 · 备选 $alternatives 天 · 扫描 ${result.scannedDays} 天")
-                        Text("${result.request.startDate} 至 ${result.request.endDate} · 北京时间", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = "${result.request.startDate}（${NoteBatchGenerator.formatLunarShort(result.request.startDate)}）至 ${result.request.endDate}（${NoteBatchGenerator.formatLunarShort(result.request.endDate)}）· 北京时间",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         ElectionSwitch("显示资料不足及未入选的日期、时段", showExcluded) { showExcluded = it }
                     }
                 }
@@ -457,8 +521,12 @@ private fun ElectionDayCard(day: ElectionDayResult, showExcluded: Boolean, onSlo
     val slots = day.slots.filter { showExcluded || it.grade in setOf(ElectionGrade.PREFERRED, ElectionGrade.ALTERNATIVE) }
     ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(day.date.format(DateTimeFormatter.ofPattern("M月d日 E", java.util.Locale.CHINA)), style = MaterialTheme.typography.titleLarge)
-            GanzhiText("${day.slots.first().lunarText} · 日柱 ${day.slots.map { it.pillars[2] }.distinct().joinToString(" / ")}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val lunarDayLabel = day.slots.first().lunarText.ifBlank { NoteBatchGenerator.formatLunarShort(day.date) }
+            Text(
+                text = "${day.date.format(DateTimeFormatter.ofPattern("yyyy年M月d日 E", java.util.Locale.CHINA))} · $lunarDayLabel",
+                style = MaterialTheme.typography.titleLarge,
+            )
+            GanzhiText("农历 $lunarDayLabel · 日柱 ${day.slots.map { it.pillars[2] }.distinct().joinToString(" / ")}", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(day.grade.displayName, color = gradeColor(day.grade), fontWeight = FontWeight.Bold)
             slots.forEach { slot ->
                 OutlinedCard(onClick = { onSlot(slot) }, modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, gradeColor(slot.grade).copy(alpha = 0.3f))) {
@@ -475,8 +543,18 @@ private fun ElectionDayCard(day: ElectionDayResult, showExcluded: Boolean, onSlo
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ElectionDetailSheet(saved: SavedElection, isFavorite: Boolean, onToggleFavorite: () -> Unit, onOpenDay: () -> Unit, onCalendar: () -> Unit, onDismiss: () -> Unit) {
+private fun ElectionDetailSheet(
+    saved: SavedElection,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    onOpenDay: () -> Unit,
+    onSaveToNotes: () -> Unit,
+    onCalendar: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val slot = saved.slot
+    val solarDate = slot.start.toLocalDate()
+    val lunarLabel = slot.lunarText.ifBlank { NoteBatchGenerator.formatLunarShort(solarDate) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.94f)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -485,7 +563,8 @@ private fun ElectionDetailSheet(saved: SavedElection, isFavorite: Boolean, onTog
             }
             LazyColumn(Modifier.weight(1f).testTag("election_detail"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item {
-                    Text("${slot.start.toLocalDate()}  ${timeRange(slot)}", style = MaterialTheme.typography.titleMedium)
+                    Text("阳历：$solarDate  ${timeRange(slot)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("农历：$lunarLabel", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                     Text(slot.grade.displayName, color = gradeColor(slot.grade), fontWeight = FontWeight.Bold)
                 }
                 item {
@@ -502,13 +581,16 @@ private fun ElectionDetailSheet(saved: SavedElection, isFavorite: Boolean, onTog
                     }
                 }
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onToggleFavorite, Modifier.weight(1f)) { Text(if (isFavorite) "取消收藏" else "收藏时段") }
-                        OutlinedButton(onOpenDay, Modifier.weight(1f)) { Text("查看当日黄历") }
-                    }
-                    if (slot.grade == ElectionGrade.PREFERRED || slot.grade == ElectionGrade.ALTERNATIVE) {
-                        Button(onCalendar, Modifier.fillMaxWidth()) { Text("添加到系统日历") }
-                        Text("在日历中选择提醒时间并确认保存。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onToggleFavorite, Modifier.weight(1f)) { Text(if (isFavorite) "取消收藏" else "收藏时段") }
+                            OutlinedButton(onOpenDay, Modifier.weight(1f)) { Text("查看当日黄历") }
+                        }
+                        OutlinedButton(onSaveToNotes, Modifier.fillMaxWidth()) { Text("保存到记事（含阳历+农历）") }
+                        if (slot.grade == ElectionGrade.PREFERRED || slot.grade == ElectionGrade.ALTERNATIVE) {
+                            Button(onCalendar, Modifier.fillMaxWidth()) { Text("添加到系统日历（阳历+农历）") }
+                            Text("在日历中选择提醒时间并确认保存。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
                 items(slot.evidence) { evidence ->
@@ -530,11 +612,128 @@ private fun ElectionDetailSheet(saved: SavedElection, isFavorite: Boolean, onTog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ElectionDatePicker(initial: LocalDate, onDismiss: () -> Unit, onDate: (LocalDate) -> Unit) {
-    val state = rememberDatePickerState(initialSelectedDateMillis = initial.coerceIn(ElectionMinDate, ElectionMaxDate).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(), yearRange = 1900..2100)
-    DatePickerDialog(onDismissRequest = onDismiss, confirmButton = {
-        TextButton(onClick = { state.selectedDateMillis?.let { onDate(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) } }, enabled = state.selectedDateMillis != null) { Text("确定") }
-    }, dismissButton = { TextButton(onDismiss) { Text("取消") } }) { DatePicker(state) }
+private fun ElectionDatePicker(
+    initial: LocalDate,
+    initialLunarMode: Boolean,
+    onDismiss: () -> Unit,
+    onDate: (LocalDate, Boolean) -> Unit,
+) {
+    var lunarMode by remember { mutableStateOf(initialLunarMode) }
+    val initLunar = remember(initial) {
+        runCatching { BirthProfileCalendar.fromSolar(initial, BirthCalendarType.LUNAR) }
+            .getOrElse { BirthDateInput(BirthCalendarType.LUNAR, initial.year, 1, 1, false) }
+    }
+    var lunarYear by remember(initial) { mutableIntStateOf(initLunar.year) }
+    var lunarSignedMonth by remember(initial) {
+        mutableIntStateOf(if (initLunar.isLeapMonth) -initLunar.month else initLunar.month)
+    }
+    var lunarDay by remember(initial) { mutableIntStateOf(initLunar.day) }
+
+    if (!lunarMode) {
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = initial.coerceIn(ElectionMinDate, ElectionMaxDate).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            yearRange = 1900..2100,
+        )
+        DatePickerDialog(
+            onDismissRequest = onDismiss,
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        state.selectedDateMillis?.let {
+                            onDate(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate(), false)
+                        }
+                    },
+                    enabled = state.selectedDateMillis != null,
+                ) { Text("确定") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { lunarMode = true }) { Text("切换农历") }
+                    TextButton(onDismiss) { Text("取消") }
+                }
+            },
+        ) { DatePicker(state) }
+    } else {
+        val lunarMonths = remember(lunarYear) {
+            runCatching { BirthProfileCalendar.months(BirthCalendarType.LUNAR, lunarYear) }.getOrElse { (1..12).toList() }
+        }
+        val safeMonth = if (lunarSignedMonth in lunarMonths) lunarSignedMonth else {
+            val absM = kotlin.math.abs(lunarSignedMonth)
+            if (absM in lunarMonths) absM else lunarMonths.first()
+        }
+        val dayCount = remember(lunarYear, safeMonth) {
+            runCatching { BirthProfileCalendar.dayCount(BirthCalendarType.LUNAR, lunarYear, safeMonth) }.getOrDefault(29)
+        }
+        val safeDay = lunarDay.coerceIn(1, dayCount)
+        val resolvedSolar = remember(lunarYear, safeMonth, safeDay) {
+            runCatching {
+                BirthProfileCalendar.toSolar(
+                    BirthDateInput(BirthCalendarType.LUNAR, lunarYear, kotlin.math.abs(safeMonth), safeDay, safeMonth < 0),
+                )
+            }.getOrDefault(initial)
+        }
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("选择农历日期", fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { lunarMode = false }) { Text("切换公历") }
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { if (lunarYear > 1900) lunarYear-- }) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "上一年")
+                        }
+                        Text("农历 ${lunarYear} 年", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        IconButton(onClick = { if (lunarYear < 2099) lunarYear++ }) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "下一年")
+                        }
+                    }
+                    Text("选择农历月份", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(lunarMonths) { sm ->
+                            FilterChip(
+                                selected = safeMonth == sm,
+                                onClick = { lunarSignedMonth = sm },
+                                label = { Text(BirthProfileCalendar.monthLabel(BirthCalendarType.LUNAR, sm)) },
+                            )
+                        }
+                    }
+                    Text("选择农历日期", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items((1..dayCount).toList()) { d ->
+                            FilterChip(
+                                selected = safeDay == d,
+                                onClick = { lunarDay = d },
+                                label = { Text(BirthProfileCalendar.dayLabel(BirthCalendarType.LUNAR, d)) },
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "农历 ${lunarYear}年${BirthProfileCalendar.monthLabel(BirthCalendarType.LUNAR, safeMonth)}${BirthProfileCalendar.dayLabel(BirthCalendarType.LUNAR, safeDay)}\n对应阳历：$resolvedSolar",
+                            modifier = Modifier.padding(10.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = { onDate(resolvedSolar, true) }) { Text("确定") }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss) { Text("取消") }
+            },
+        )
+    }
 }
 
 @Composable
