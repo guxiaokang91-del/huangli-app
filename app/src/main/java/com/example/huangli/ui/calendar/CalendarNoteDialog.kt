@@ -25,6 +25,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -77,6 +79,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.huangli.data.real.BirthProfileCalendar
+import com.example.huangli.domain.model.BirthCalendarType
+import com.example.huangli.domain.model.BirthDateInput
 import com.example.huangli.domain.model.CalendarNote
 import com.example.huangli.domain.model.NoteBatchGenerator
 import com.example.huangli.domain.model.NoteRepeatMode
@@ -106,6 +111,55 @@ fun CalendarNoteEditorDialog(
     val localZone = remember { ZoneId.systemDefault() }
     val today = remember { LocalDate.now(localZone) }
     var targetDate by remember(initialNote, date) { mutableStateOf(initialNote?.date ?: date) }
+    var monthlyDay by remember(initialNote, date) { mutableIntStateOf((initialNote?.date ?: date).dayOfMonth) }
+    val initLunar = remember(initialNote, date) {
+        runCatching { BirthProfileCalendar.fromSolar(initialNote?.date ?: date, BirthCalendarType.LUNAR) }
+            .getOrElse { BirthDateInput(BirthCalendarType.LUNAR, date.year, 1, 1, false) }
+    }
+    var useLunarDate by remember(initialNote) {
+        mutableStateOf(initialNote?.repeatRuleLabel?.contains("农历") == true)
+    }
+    var lunarYear by remember(initialNote, date) { mutableIntStateOf(initLunar.year) }
+    var lunarSignedMonth by remember(initialNote, date) {
+        mutableIntStateOf(if (initLunar.isLeapMonth) -initLunar.month else initLunar.month)
+    }
+    var lunarDay by remember(initialNote, date) { mutableIntStateOf(initLunar.day) }
+
+    fun syncLunarFromSolar(solar: LocalDate) {
+        runCatching { BirthProfileCalendar.fromSolar(solar, BirthCalendarType.LUNAR) }.getOrNull()?.let { l ->
+            lunarYear = l.year
+            lunarSignedMonth = if (l.isLeapMonth) -l.month else l.month
+            lunarDay = l.day
+        }
+    }
+
+    fun applyLunarSelection(newYear: Int, newSignedMonth: Int, newDay: Int) {
+        val validMonths = runCatching { BirthProfileCalendar.months(BirthCalendarType.LUNAR, newYear) }
+            .getOrElse { (1..12).toList() }
+        val safeMonth = if (newSignedMonth in validMonths) {
+            newSignedMonth
+        } else {
+            val absM = kotlin.math.abs(newSignedMonth)
+            if (absM in validMonths) absM else validMonths.first()
+        }
+        val maxDay = runCatching { BirthProfileCalendar.dayCount(BirthCalendarType.LUNAR, newYear, safeMonth) }
+            .getOrDefault(29)
+        val safeDay = newDay.coerceIn(1, maxDay)
+        lunarYear = newYear
+        lunarSignedMonth = safeMonth
+        lunarDay = safeDay
+        val input = BirthDateInput(
+            calendar = BirthCalendarType.LUNAR,
+            year = newYear,
+            month = kotlin.math.abs(safeMonth),
+            day = safeDay,
+            isLeapMonth = safeMonth < 0,
+        )
+        runCatching { BirthProfileCalendar.toSolar(input) }.getOrNull()?.let { resolved ->
+            targetDate = resolved
+            monthlyDay = resolved.dayOfMonth
+        }
+    }
 
     val defaultTime = remember(initialNote, date) {
         val existingEpoch = initialNote?.reminderAtEpochMillis
@@ -130,7 +184,6 @@ fun CalendarNoteEditorDialog(
     var repeatMode by remember(initialNote, defaultRepeatMode) {
         mutableStateOf(if (initialNote == null) defaultRepeatMode else NoteRepeatMode.NONE)
     }
-    var monthlyDay by remember(initialNote, date) { mutableIntStateOf((initialNote?.date ?: date).dayOfMonth) }
     var repeatCount by remember(initialNote) { mutableIntStateOf(12) }
 
     var showTimePicker by remember { mutableStateOf(false) }
@@ -172,6 +225,7 @@ fun CalendarNoteEditorDialog(
                             val picked = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
                             targetDate = picked
                             monthlyDay = picked.dayOfMonth
+                            syncLunarFromSolar(picked)
                         }
                         showDatePicker = false
                     },
@@ -273,44 +327,151 @@ fun CalendarNoteEditorDialog(
                     }
                 }
 
-                // Quick Date Row (never wraps vertically in English or large text)
+                // Calendar Mode Switch: Solar (公历) vs Lunar (农历)
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    NoteQuickDatePill(
-                        selected = targetDate == today,
-                        label = "今天",
-                        onClick = {
-                            targetDate = today
-                            monthlyDay = today.dayOfMonth
-                        },
+                    Text(
+                        text = "记事历法",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
                     )
-                    NoteQuickDatePill(
-                        selected = targetDate == today.plusDays(1),
-                        label = "明天",
-                        onClick = {
-                            val tmr = today.plusDays(1)
-                            targetDate = tmr
-                            monthlyDay = tmr.dayOfMonth
-                        },
+                    FilterChip(
+                        selected = !useLunarDate,
+                        onClick = { useLunarDate = false },
+                        label = { Text("按公历") },
                     )
-                    NoteQuickDatePill(
-                        selected = targetDate != today && targetDate != today.plusDays(1),
-                        label = targetDate.format(DateTimeFormatter.ofPattern("yyyy年M月d日")),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.CalendarToday,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                                tint = MaterialTheme.colorScheme.primary,
+                    FilterChip(
+                        selected = useLunarDate,
+                        onClick = {
+                            syncLunarFromSolar(targetDate)
+                            useLunarDate = true
+                        },
+                        label = { Text("按农历") },
+                    )
+                }
+
+                if (!useLunarDate) {
+                    // Quick Solar Date Row (never wraps vertically in English or large text)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        NoteQuickDatePill(
+                            selected = targetDate == today,
+                            label = "今天",
+                            onClick = {
+                                targetDate = today
+                                monthlyDay = today.dayOfMonth
+                                syncLunarFromSolar(today)
+                            },
+                        )
+                        NoteQuickDatePill(
+                            selected = targetDate == today.plusDays(1),
+                            label = "明天",
+                            onClick = {
+                                val tmr = today.plusDays(1)
+                                targetDate = tmr
+                                monthlyDay = tmr.dayOfMonth
+                                syncLunarFromSolar(tmr)
+                            },
+                        )
+                        NoteQuickDatePill(
+                            selected = targetDate != today && targetDate != today.plusDays(1),
+                            label = targetDate.format(DateTimeFormatter.ofPattern("yyyy年M月d日")),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.CalendarToday,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            },
+                            onClick = { showDatePicker = true },
+                        )
+                    }
+                    Text(
+                        text = "对应：${NoteBatchGenerator.formatLunarShort(targetDate)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    // Inline Lunar Date Picker
+                    val lunarMonths = remember(lunarYear) {
+                        runCatching { BirthProfileCalendar.months(BirthCalendarType.LUNAR, lunarYear) }
+                            .getOrElse { (1..12).toList() }
+                    }
+                    val lunarDayCount = remember(lunarYear, lunarSignedMonth) {
+                        runCatching { BirthProfileCalendar.dayCount(BirthCalendarType.LUNAR, lunarYear, lunarSignedMonth) }
+                            .getOrDefault(29)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                IconButton(
+                                    onClick = { if (lunarYear > 1950) applyLunarSelection(lunarYear - 1, lunarSignedMonth, lunarDay) },
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "上一年", modifier = Modifier.size(18.dp))
+                                }
+                                Text(
+                                    text = "农历 ${lunarYear} 年",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                IconButton(
+                                    onClick = { if (lunarYear < 2099) applyLunarSelection(lunarYear + 1, lunarSignedMonth, lunarDay) },
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "下一年", modifier = Modifier.size(18.dp))
+                                }
+                            }
+
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(lunarMonths) { sm ->
+                                    FilterChip(
+                                        selected = lunarSignedMonth == sm,
+                                        onClick = { applyLunarSelection(lunarYear, sm, lunarDay) },
+                                        label = { Text(BirthProfileCalendar.monthLabel(BirthCalendarType.LUNAR, sm)) },
+                                    )
+                                }
+                            }
+
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items((1..lunarDayCount).toList()) { d ->
+                                    FilterChip(
+                                        selected = lunarDay == d,
+                                        onClick = { applyLunarSelection(lunarYear, lunarSignedMonth, d) },
+                                        label = { Text(BirthProfileCalendar.dayLabel(BirthCalendarType.LUNAR, d)) },
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = "已选：农历${lunarYear}年${BirthProfileCalendar.monthLabel(BirthCalendarType.LUNAR, lunarSignedMonth)}${BirthProfileCalendar.dayLabel(BirthCalendarType.LUNAR, lunarDay)} → 公历 ${targetDate.format(DateTimeFormatter.ofPattern("yyyy年M月d日"))}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
                             )
-                        },
-                        onClick = { showDatePicker = true },
-                    )
+                        }
+                    }
                 }
 
                 // Recurring / Batch Setup (shown when creating new notes)
@@ -335,6 +496,8 @@ fun CalendarNoteEditorDialog(
                                             NoteRepeatMode.WEEKLY -> 12
                                             NoteRepeatMode.DAILY -> 7
                                             NoteRepeatMode.YEARLY -> 5
+                                            NoteRepeatMode.LUNAR_YEARLY -> 5
+                                            NoteRepeatMode.LUNAR_MONTHLY -> 12
                                         }
                                     },
                                     label = { Text(mode.displayName) },
@@ -373,6 +536,8 @@ fun CalendarNoteEditorDialog(
                                 NoteRepeatMode.WEEKLY -> listOf(4 to "4周", 8 to "8周", 12 to "12周", 26 to "26周", 52 to "52周")
                                 NoteRepeatMode.DAILY -> listOf(7 to "7天", 14 to "14天", 30 to "30天", 60 to "60天")
                                 NoteRepeatMode.YEARLY -> listOf(3 to "3年", 5 to "5年", 10 to "10年")
+                                NoteRepeatMode.LUNAR_YEARLY -> listOf(3 to "3年", 5 to "5年", 10 to "10年", 20 to "20年")
+                                NoteRepeatMode.LUNAR_MONTHLY -> listOf(3 to "3个月", 6 to "6个月", 12 to "12个月", 24 to "24个月")
                                 NoteRepeatMode.NONE -> emptyList()
                             }
                             Text(
@@ -545,7 +710,11 @@ fun CalendarNoteEditorDialog(
                                             isCompleted = initialNote?.isCompleted ?: false,
                                             isPinned = isPinned,
                                             seriesId = initialNote?.seriesId,
-                                            repeatRuleLabel = initialNote?.repeatRuleLabel.orEmpty(),
+                                            repeatRuleLabel = if (useLunarDate && initialNote?.seriesId == null) {
+                                                NoteBatchGenerator.formatLunarShort(targetDate)
+                                            } else {
+                                                initialNote?.repeatRuleLabel.orEmpty()
+                                            },
                                             createdAtEpochMillis = initialNote?.createdAtEpochMillis ?: now,
                                         ),
                                     ),

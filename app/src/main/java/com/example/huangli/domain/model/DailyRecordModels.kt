@@ -1,5 +1,9 @@
 package com.example.huangli.domain.model
 
+import com.tyme.lunar.LunarDay
+import com.tyme.lunar.LunarMonth
+import com.tyme.lunar.LunarYear
+import com.tyme.solar.SolarDay
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.DayOfWeek
@@ -13,6 +17,8 @@ enum class NoteRepeatMode(val displayName: String) {
     WEEKLY("每周同日"),
     DAILY("每天"),
     YEARLY("每年同日"),
+    LUNAR_YEARLY("每年农历同日"),
+    LUNAR_MONTHLY("每月农历同日"),
 }
 
 data class CalendarNote(
@@ -53,6 +59,38 @@ object NoteBatchGenerator {
                     ym.atDay(minOf(clampedDay, ym.lengthOfMonth()))
                 }
             }
+            NoteRepeatMode.LUNAR_YEARLY -> {
+                val baseLunar = SolarDay.fromYmd(anchorDate.year, anchorDate.monthValue, anchorDate.dayOfMonth).lunarDay
+                val baseMonth = baseLunar.lunarMonth.month
+                val wantLeap = baseLunar.lunarMonth.isLeap
+                val baseDay = baseLunar.day
+                (0 until safeCount).mapNotNull { idx ->
+                    val targetYear = (baseLunar.year + idx).coerceAtMost(2099)
+                    runCatching {
+                        val leap = LunarYear.fromYear(targetYear).leapMonth
+                        val signedMonth = if (wantLeap && leap == baseMonth) -baseMonth else baseMonth
+                        val lm = LunarMonth.fromYm(targetYear, signedMonth)
+                        val clampedDay = minOf(baseDay, lm.dayCount)
+                        val sd = LunarDay.fromYmd(targetYear, signedMonth, clampedDay).solarDay
+                        LocalDate.of(sd.year, sd.month, sd.day)
+                    }.getOrNull()
+                }
+            }
+            NoteRepeatMode.LUNAR_MONTHLY -> {
+                val baseLunar = SolarDay.fromYmd(anchorDate.year, anchorDate.monthValue, anchorDate.dayOfMonth).lunarDay
+                val baseDay = baseLunar.day
+                var currentMonth = baseLunar.lunarMonth
+                buildList {
+                    repeat(safeCount) {
+                        runCatching {
+                            val clampedDay = minOf(baseDay, currentMonth.dayCount)
+                            val sd = LunarDay.fromYmd(currentMonth.year, currentMonth.monthWithLeap, clampedDay).solarDay
+                            add(LocalDate.of(sd.year, sd.month, sd.day))
+                            currentMonth = currentMonth.next(1)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -74,7 +112,22 @@ object NoteBatchGenerator {
         }
         NoteRepeatMode.DAILY -> "每天"
         NoteRepeatMode.YEARLY -> "每年${anchorDate.monthValue}月${anchorDate.dayOfMonth}日"
+        NoteRepeatMode.LUNAR_YEARLY -> {
+            val l = SolarDay.fromYmd(anchorDate.year, anchorDate.monthValue, anchorDate.dayOfMonth).lunarDay
+            val mName = (if (l.lunarMonth.isLeap) "闰" else "") + l.lunarMonth.name
+            "每年农历${mName}${l.name}"
+        }
+        NoteRepeatMode.LUNAR_MONTHLY -> {
+            val l = SolarDay.fromYmd(anchorDate.year, anchorDate.monthValue, anchorDate.dayOfMonth).lunarDay
+            "每月农历${l.name}"
+        }
     }
+
+    fun formatLunarShort(date: LocalDate): String = runCatching {
+        val l = SolarDay.fromYmd(date.year, date.monthValue, date.dayOfMonth).lunarDay
+        val mName = (if (l.lunarMonth.isLeap) "闰" else "") + l.lunarMonth.name
+        "农历${mName}${l.name}"
+    }.getOrDefault("")
 }
 
 enum class LedgerEntryType(val displayName: String) {
