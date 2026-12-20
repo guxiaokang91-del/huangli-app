@@ -101,6 +101,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.huangli.domain.model.AlmanacDay
 import com.example.huangli.domain.model.AppLanguage
+import com.example.huangli.domain.model.HolidayBadgeKind
+import com.example.huangli.domain.model.RegionalDayInfo
+import com.example.huangli.domain.model.RegionalHolidayEngine
 import com.example.huangli.domain.model.AlmanacHour
 import com.example.huangli.domain.model.AlmanacMetadata
 import com.example.huangli.domain.model.Ganzhi
@@ -170,9 +173,19 @@ fun HomeScreen(
 ) {
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var showLoadingIndicator by remember { mutableStateOf(false) }
-    val festivalStyle = remember(uiState.selectedDay) {
-        uiState.selectedDay?.let { FestivalHomeStyleRule.resolve(it.festivals, it.solarTerm) }
-            ?: HomeFestivalStyle(HomeFestivalMood.NORMAL)
+    val activeLang = LocalAppLanguage.current
+    val regionalInfo = remember(uiState.selectedDate, activeLang) {
+        RegionalHolidayEngine.resolve(uiState.selectedDate, activeLang)
+    }
+    val festivalStyle = remember(uiState.selectedDay, regionalInfo) {
+        uiState.selectedDay?.let {
+            FestivalHomeStyleRule.resolve(
+                festivals = it.festivals,
+                solarTerm = it.solarTerm,
+                regionalMemorial = regionalInfo.memorialName,
+                regionalHoliday = regionalInfo.holidayName,
+            )
+        } ?: HomeFestivalStyle(HomeFestivalMood.NORMAL)
     }
     val baseColors = MaterialTheme.colorScheme
     val homeColors = when (festivalStyle.mood) {
@@ -387,6 +400,11 @@ fun HomeScreen(
             item {
                 DateHeroCard(day = day, festivalStyle = festivalStyle)
             }
+            if (regionalInfo.statusSummary != null || regionalInfo.memorialName != null) {
+                item(key = "home_regional_holiday_${uiState.selectedDate}_${activeLang}") {
+                    RegionalHolidayBanner(info = regionalInfo)
+                }
+            }
             if (onOpenNotesForSelectedDay != null) {
                 val pendingCount = notes.count { it.date == uiState.selectedDate && !it.isCompleted }
                 if (pendingCount > 0) {
@@ -432,6 +450,68 @@ fun HomeScreen(
         }
         }
         }
+        }
+    }
+}
+
+@Composable
+private fun RegionalHolidayBanner(info: RegionalDayInfo) {
+    val accent = when (info.badgeKind) {
+        HolidayBadgeKind.STATUTORY_REST -> Color(0xFF1F9D63)
+        HolidayBadgeKind.MAKEUP_WORKDAY -> Color(0xFFD97706)
+        HolidayBadgeKind.MEMORIAL -> Color(0xFF55585D)
+        else -> MaterialTheme.colorScheme.primary
+    }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = accent.copy(alpha = 0.12f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            info.badgeText?.let { tag ->
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = accent,
+                ) {
+                    Text(
+                        text = tag,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                info.statusSummary?.let { summary ->
+                    Text(
+                        text = summary,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                if (info.memorialName != null && info.badgeKind != HolidayBadgeKind.MEMORIAL) {
+                    Text(
+                        text = "哀悼纪念 · ${info.memorialName}",
+                        color = Color(0xFF55585D),
+                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                if (info.regionLabel.isNotBlank()) {
+                    Text(
+                        text = info.regionLabel,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
         }
     }
 }

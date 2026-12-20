@@ -9,6 +9,7 @@ build/
 app/build/
 app/play/release/
 app/official/release/
+soft_copyright/
 captures/
 .externalNativeBuild/
 .cxx/

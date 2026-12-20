@@ -1457,6 +1457,13 @@ object AppLocalization {
         "中精度" to "Med Acc",
         "低精度" to "Low Acc",
         "需校准" to "Calibrate",
+        "周末休息" to "Weekend",
+        "中国法定节假日" to "China Statutory Holidays",
+        "法定放假" to "Statutory Holiday",
+        "调休补班" to "Adjusted Workday",
+        "哀悼纪念" to "Day of Remembrance",
+        "休" to "Off",
+        "班" to "Work",
     )
 
     fun localize(text: String, lang: ResolvedLanguage): String {

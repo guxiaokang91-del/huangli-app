@@ -11,9 +11,14 @@ data class HomeFestivalStyle(
 
 /** 首页视觉只由明确的节日名称触发，普通纪念日不会误切成追思样式。 */
 object FestivalHomeStyleRule {
-    fun resolve(festivals: List<String>, solarTerm: String?): HomeFestivalStyle {
+    fun resolve(
+        festivals: List<String>,
+        solarTerm: String?,
+        regionalMemorial: String? = null,
+        regionalHoliday: String? = null,
+    ): HomeFestivalStyle {
         val names = (festivals + listOfNotNull(solarTerm)).filter { it.isNotBlank() }
-        val memorial = names.firstOrNull(::isGreatPersonMemorial)
+        val memorial = regionalMemorial?.takeIf { it.isNotBlank() } ?: names.firstOrNull(::isGreatPersonMemorial)
         if (memorial != null) {
             return HomeFestivalStyle(
                 mood = HomeFestivalMood.MEMORIAL,
@@ -23,11 +28,12 @@ object FestivalHomeStyleRule {
             )
         }
         val celebration = names.firstOrNull { name -> CELEBRATION_KEYWORDS.any(name::contains) }
+            ?: regionalHoliday?.takeIf { it.isNotBlank() }
         if (celebration != null) {
             return HomeFestivalStyle(
                 mood = HomeFestivalMood.CELEBRATION,
                 festivalName = celebration,
-                title = "华夏佳节 · $celebration",
+                title = "佳节 · $celebration",
                 subtitle = "愿家国安泰，岁月顺遂",
             )
         }

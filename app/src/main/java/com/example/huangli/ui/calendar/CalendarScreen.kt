@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.huangli.domain.model.AlmanacDaySummary
+import com.example.huangli.domain.model.HolidayBadgeKind
+import com.example.huangli.domain.model.RegionalHolidayEngine
 import com.example.huangli.domain.calculator.BaziCalculator
 import com.example.huangli.domain.model.BaziChart
 import com.example.huangli.domain.model.BaziGender
@@ -463,14 +465,24 @@ internal fun CalendarDayCell(
     ) + 2.dp
     val lunarRowHeight = with(density) { lunarLineHeight.toDp() } + 2.dp
     val minimumHeight = badgeHeight + mainRowHeight + lunarRowHeight + 8.dp
+    val activeLang = LocalAppLanguage.current
+    val regionalInfo = remember(summary.date, activeLang) {
+        RegionalHolidayEngine.resolve(summary.date, activeLang)
+    }
     val shape = RoundedCornerShape(13.dp)
     val backgroundColor = if (selected) {
         MaterialTheme.colorScheme.primaryContainer
+    } else if (regionalInfo.badgeKind == HolidayBadgeKind.STATUTORY_REST) {
+        Color(0xFF1F9D63).copy(alpha = 0.08f)
+    } else if (regionalInfo.badgeKind == HolidayBadgeKind.MAKEUP_WORKDAY) {
+        Color(0xFFD97706).copy(alpha = 0.09f)
     } else {
         Color.Transparent
     }
     val contentColor = if (selected) {
         MaterialTheme.colorScheme.onPrimaryContainer
+    } else if (regionalInfo.isRestDay) {
+        MaterialTheme.colorScheme.primary
     } else {
         MaterialTheme.colorScheme.onSurface
     }
@@ -495,6 +507,29 @@ internal fun CalendarDayCell(
             verticalArrangement = Arrangement.Top,
         ) {
             Row(Modifier.fillMaxWidth().height(badgeHeight), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                regionalInfo.badgeText?.let { restOrWork ->
+                    val isWork = regionalInfo.isMakeupWorkday
+                    val badgeBg = if (isWork) Color(0xFFD97706) else Color(0xFF1F9D63)
+                    Surface(
+                        modifier = Modifier.height(badgeHeight).testTag("calendar_holiday_${summary.date}"),
+                        shape = RoundedCornerShape(50),
+                        color = badgeBg,
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = if (restOrWork.length > 1) 3.dp else 2.5.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = restOrWork,
+                                color = Color.White,
+                                fontSize = if (restOrWork.length > 1) 7.sp else 8.sp,
+                                lineHeight = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
                 summary.marker?.let { marker ->
                     Surface(
                         modifier = Modifier.size(badgeHeight).testTag("calendar_marker_${summary.date}"),
@@ -610,6 +645,10 @@ private fun SelectedDateCard(
                     }
                 }
                 Column(modifier = Modifier.weight(1f)) {
+                    val activeLang = LocalAppLanguage.current
+                    val regionalInfo = remember(date, activeLang) {
+                        RegionalHolidayEngine.resolve(date, activeLang)
+                    }
                     Text(
                         text = date.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.SIMPLIFIED_CHINESE)),
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -620,6 +659,28 @@ private fun SelectedDateCard(
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                    regionalInfo.statusSummary?.let { summaryText ->
+                        val pillColor = when (regionalInfo.badgeKind) {
+                            HolidayBadgeKind.STATUTORY_REST -> Color(0xFF1F9D63)
+                            HolidayBadgeKind.MAKEUP_WORKDAY -> Color(0xFFB45309)
+                            HolidayBadgeKind.MEMORIAL -> Color(0xFF4B5563)
+                            else -> MaterialTheme.colorScheme.primary
+                        }
+                        Text(
+                            text = summaryText,
+                            color = pillColor,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    if (regionalInfo.memorialName != null && regionalInfo.badgeKind != HolidayBadgeKind.MEMORIAL) {
+                        Text(
+                            text = "哀悼纪念 · ${regionalInfo.memorialName}",
+                            color = Color(0xFF4B5563),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                        )
+                    }
                     fourStrikeText?.let {
                         Text(it, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                     }
