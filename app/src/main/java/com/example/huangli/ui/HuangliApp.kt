@@ -332,6 +332,9 @@ fun HuangliApp(
                         advancedUnlocked = isCloudLoggedIn,
                         onRequireAccount = openCloudAccount,
                         noteDates = dailyRecordsState.notes.mapTo(hashSetOf()) { it.date },
+                        allNotes = dailyRecordsState.notes,
+                        ledgerEntries = dailyRecordsState.ledgerEntries,
+                        ledgerCurrency = dailyRecordsState.ledgerCurrency,
                         selectedDateNoteCount = dailyRecordsState.notes.count { it.date == uiState.selectedDate },
                         onOpenNotesForSelectedDate = { addIfEmpty ->
                             focusNoteDateNonce += 1

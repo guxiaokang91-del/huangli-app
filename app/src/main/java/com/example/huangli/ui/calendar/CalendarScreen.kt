@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
@@ -70,6 +71,9 @@ import com.example.huangli.domain.model.BaziGender
 import com.example.huangli.domain.model.BaziRequest
 import com.example.huangli.domain.model.SavedBazi
 import com.example.huangli.domain.model.CalendarNote
+import com.example.huangli.domain.model.LedgerCurrency
+import com.example.huangli.domain.model.LedgerEntry
+import com.example.huangli.ui.common.AnnualCalendarExportDialog
 import com.example.huangli.data.real.TraditionalPersonalRuleEngine
 import com.example.huangli.ui.HuangliUiState
 import com.example.huangli.ui.common.BaziGlyphText
@@ -100,11 +104,15 @@ fun CalendarScreen(
     noteDates: Set<LocalDate> = emptySet(),
     selectedDateNoteCount: Int = 0,
     onOpenNotesForSelectedDate: (addIfEmpty: Boolean) -> Unit = {},
+    allNotes: List<CalendarNote> = emptyList(),
+    ledgerEntries: List<LedgerEntry> = emptyList(),
+    ledgerCurrency: LedgerCurrency = LedgerCurrency.CNY,
 ) {
     val currentTime = remember { LocalTime.now(CHINA_ZONE) }
     var birthHour by rememberSaveable { mutableIntStateOf(currentTime.hour) }
     var birthMinute by rememberSaveable { mutableIntStateOf(currentTime.minute) }
     var showTimePicker by rememberSaveable { mutableStateOf(false) }
+    var showAnnualExportDialog by rememberSaveable { mutableStateOf(false) }
     val baziChart = remember(uiState.selectedDate, birthHour, birthMinute, defaultGender, baziCalculator) {
         baziCalculator.calculate(
             BaziRequest(uiState.selectedDate, birthHour, birthMinute, defaultGender),
@@ -118,6 +126,15 @@ fun CalendarScreen(
                 )
             }.getOrNull()
         }
+    }
+    if (showAnnualExportDialog) {
+        AnnualCalendarExportDialog(
+            initialYear = uiState.visibleMonth.year,
+            notes = allNotes,
+            ledgerEntries = ledgerEntries,
+            currency = ledgerCurrency,
+            onDismiss = { showAnnualExportDialog = false },
+        )
     }
     if (showTimePicker) {
         CalendarTimePicker(
@@ -150,6 +167,15 @@ fun CalendarScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                }
+                OutlinedButton(
+                    onClick = { showAnnualExportDialog = true },
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                ) {
+                    Icon(Icons.Outlined.Print, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("年度打印", maxLines = 1, softWrap = false)
                 }
                 Button(onClick = onOpenElection, modifier = Modifier.testTag("open_election")) { Text("择吉日") }
             }

@@ -79,6 +79,7 @@ import com.example.huangli.domain.model.LedgerEntry
 import com.example.huangli.domain.model.LedgerEntryType
 import com.example.huangli.domain.model.LedgerPeriod
 import com.example.huangli.domain.model.LedgerSettleStatus
+import com.example.huangli.ui.common.AnnualLedgerExportDialog
 import com.example.huangli.ui.i18n.I18nText as Text
 import com.example.huangli.ui.i18n.LocalAppLanguage
 import com.example.huangli.ui.i18n.localizedLabel
@@ -133,6 +134,7 @@ fun LedgerScreen(
     var editingAccountInit by rememberSaveable { mutableStateOf<String?>(null) }
     var viewingPhotoEntryId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCurrencyPicker by rememberSaveable { mutableStateOf(false) }
+    var showAnnualExportDialog by rememberSaveable { mutableStateOf(false) }
 
     var chartTypeName by rememberSaveable { mutableStateOf(LedgerEntryType.EXPENSE.name) }
     val chartType = LedgerEntryType.valueOf(chartTypeName)
@@ -214,6 +216,28 @@ fun LedgerScreen(
                 editingEntryId = null
             },
             onOpenCurrencyPicker = { showCurrencyPicker = true },
+        )
+    }
+
+    if (showAnnualExportDialog) {
+        val scopedEntries = remember(entries, selectedBook) {
+            selectedBook?.let { b -> entries.filter { it.bookName == b } } ?: entries
+        }
+        AnnualLedgerExportDialog(
+            initialYear = anchorDate.year,
+            bookLabel = selectedBook ?: "全部台账",
+            entries = scopedEntries,
+            currency = currency,
+            onExportCsv = {
+                LedgerCsvExporter.exportAndShare(
+                    context = context,
+                    bookLabel = selectedBook ?: "全部台账",
+                    entries = scopedEntries.ifEmpty { summary.entries },
+                    runningBalances = summary.runningBalanceAfterById,
+                    currency = currency,
+                )
+            },
+            onDismiss = { showAnnualExportDialog = false },
         )
     }
 
@@ -323,21 +347,13 @@ fun LedgerScreen(
                     )
                 }
                 OutlinedButton(
-                    onClick = {
-                        LedgerCsvExporter.exportAndShare(
-                            context = context,
-                            bookLabel = selectedBook ?: "全部台账",
-                            entries = filteredEntries.ifEmpty { summary.entries },
-                            runningBalances = summary.runningBalanceAfterById,
-                            currency = currency,
-                        )
-                    },
+                    onClick = { showAnnualExportDialog = true },
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 ) {
                     Icon(Icons.Outlined.IosShare, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("导出", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+                    Text("导出/打印", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
                 }
                 Button(
                     onClick = { showCreateDialog = true },
