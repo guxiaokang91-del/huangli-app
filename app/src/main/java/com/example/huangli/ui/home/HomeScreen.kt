@@ -7,6 +7,12 @@ import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -90,7 +96,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
@@ -232,7 +241,7 @@ fun HomeScreen(
     }
     val pageBrush = when (festivalStyle.mood) {
         HomeFestivalMood.CELEBRATION -> Brush.verticalGradient(
-            listOf(Color(0xFFC51C22), Color(0xFFA50F15), Color(0xFF820B10)),
+            colors = listOf(Color(0xFFC41B22), Color(0xFF9E1118), Color(0xFF6E0A10)),
         )
         HomeFestivalMood.MEMORIAL -> Brush.verticalGradient(
             listOf(Color.White, Color(0xFFF0F0F0), Color(0xFFE2E3E4)),
@@ -245,7 +254,7 @@ fun HomeScreen(
     val activity = view.context.findActivity()
     val systemDark = isSystemInDarkTheme()
     val useDarkStatusBarIcons = when (festivalStyle.mood) {
-        HomeFestivalMood.CELEBRATION -> true
+        HomeFestivalMood.CELEBRATION -> false
         else -> !systemDark
     }
     SideEffect {
@@ -336,16 +345,6 @@ fun HomeScreen(
         CompositionLocalProvider(LocalContentColor provides homeColors.onBackground) {
         Box(modifier = modifier.fillMaxSize().background(pageBrush)) {
             if (festivalStyle.mood == HomeFestivalMood.CELEBRATION) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(contentPadding.calculateTopPadding())
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color(0xFFFFE7A3), Color(0xFFFFC94F), Color(0xFFFFE7A3)),
-                            ),
-                        ),
-                )
                 FestiveBackgroundPattern(Modifier.matchParentSize())
             }
             LazyColumn(
@@ -539,47 +538,165 @@ private fun Activity.setLightStatusBarIcons(light: Boolean) {
 
 @Composable
 private fun FestiveBackgroundPattern(modifier: Modifier = Modifier) {
+    val infinite = rememberInfiniteTransition(label = "festive_fireworks")
+    val clock by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "firework_clock",
+    )
+
     Canvas(modifier) {
-        val gold = Color(0xFFFFD36A)
-        val step = 76.dp.toPx()
+        val warmGold = Color(0xFFFFDF8E)
+        val champagne = Color(0xFFFFF6D6)
+        val coralGold = Color(0xFFFFA86B)
+        val roseGold = Color(0xFFFF8878)
 
-        fun drawFirework(center: Offset, radius: Float, alpha: Float) {
-            repeat(16) { index ->
-                val angle = index * (Math.PI * 2.0 / 16.0)
-                val inner = radius * 0.28f
-                val outer = radius * if (index % 2 == 0) 1f else 0.78f
-                val start = Offset(
-                    center.x + cos(angle).toFloat() * inner,
-                    center.y + sin(angle).toFloat() * inner,
+        // 1. Soft imperial radial glow at top-center
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(warmGold.copy(alpha = 0.22f), Color.Transparent),
+                center = Offset(size.width * 0.50f, size.height * 0.08f),
+                radius = size.width * 0.78f,
+            ),
+            radius = size.width * 0.78f,
+            center = Offset(size.width * 0.50f, size.height * 0.08f),
+        )
+
+        // 2. Subtle silk cloud filigree arcs at corners
+        fun drawSilkArcs(center: Offset, baseRadius: Float, count: Int, alpha: Float) {
+            for (i in 0 until count) {
+                val r = baseRadius + i * 24.dp.toPx()
+                drawCircle(
+                    color = warmGold.copy(alpha = alpha * (1f - i * 0.18f)),
+                    radius = r,
+                    center = center,
+                    style = Stroke(width = 0.85.dp.toPx()),
                 )
-                val end = Offset(
-                    center.x + cos(angle).toFloat() * outer,
-                    center.y + sin(angle).toFloat() * outer,
-                )
-                drawLine(gold.copy(alpha = alpha), start, end, strokeWidth = 1.3.dp.toPx())
-                drawCircle(gold.copy(alpha = alpha * 0.9f), radius = 1.8.dp.toPx(), center = end)
             }
-            drawCircle(gold.copy(alpha = alpha), radius = 3.dp.toPx(), center = center)
+        }
+        drawSilkArcs(Offset(-size.width * 0.06f, 48.dp.toPx()), 62.dp.toPx(), 4, 0.11f)
+        drawSilkArcs(Offset(size.width * 1.06f, 92.dp.toPx()), 58.dp.toPx(), 4, 0.10f)
+
+        // 3. Dynamic multi-stage animated parabolic fireworks (launch -> burst -> gravity droop & twinkle)
+        fun drawAnimatedFirework(
+            cxFraction: Float,
+            cyPx: Float,
+            maxRadiusPx: Float,
+            phaseOffset: Float,
+            rayCount: Int,
+            tint: Color,
+        ) {
+            val t = (clock + phaseOffset) % 1f
+            val cx = size.width * cxFraction
+
+            if (t < 0.16f) {
+                // Stage 1: graceful rising comet trail
+                val rise = t / 0.16f
+                val easedRise = 1f - (1f - rise) * (1f - rise)
+                val startY = cyPx + maxRadiusPx * 1.35f
+                val headY = startY + (cyPx - startY) * easedRise
+                val tailY = (headY + maxRadiusPx * 0.42f).coerceAtMost(startY)
+                drawLine(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(champagne.copy(alpha = 0.75f * rise), Color.Transparent),
+                        startY = headY,
+                        endY = tailY,
+                    ),
+                    start = Offset(cx, headY),
+                    end = Offset(cx, tailY),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+                drawCircle(
+                    color = champagne.copy(alpha = 0.85f * rise),
+                    radius = 2.4.dp.toPx(),
+                    center = Offset(cx, headY),
+                )
+                return
+            }
+
+            // Stage 2 & 3: parabolic bloom + soft glowing center + twinkling fade-out
+            val bt = (t - 0.16f) / 0.84f // 0..1
+            val expand = 1f - (1f - bt) * (1f - bt) * (1f - bt) // cubic ease-out
+            val alpha = when {
+                bt < 0.15f -> bt / 0.15f
+                bt < 0.62f -> 1f
+                else -> ((1f - bt) / 0.38f).coerceIn(0f, 1f)
+            } * 0.56f
+
+            if (alpha <= 0.01f) return
+
+            // Warm blooming flash halo at center
+            if (bt < 0.35f) {
+                val haloAlpha = (1f - bt / 0.35f) * 0.34f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(champagne.copy(alpha = haloAlpha), Color.Transparent),
+                        center = Offset(cx, cyPx),
+                        radius = maxRadiusPx * 0.65f,
+                    ),
+                    radius = maxRadiusPx * 0.65f,
+                    center = Offset(cx, cyPx),
+                )
+            }
+
+            val gravityDrop = maxRadiusPx * 0.34f * bt * bt
+            val trailSpan = 0.24f * (1f - bt * 0.55f)
+
+            for (i in 0 until rayCount) {
+                val angle = (i.toDouble() / rayCount) * Math.PI * 2.0
+                val isOuter = i % 2 == 0
+                val lenScale = if (isOuter) 1f else 0.66f
+                val headDist = maxRadiusPx * lenScale * expand
+                val tailDist = (maxRadiusPx * lenScale * (expand - trailSpan)).coerceAtLeast(0f)
+
+                val cosA = cos(angle).toFloat()
+                val sinA = sin(angle).toFloat()
+
+                val headX = cx + cosA * headDist
+                val headY = cyPx + sinA * headDist + gravityDrop * lenScale
+                val tailX = cx + cosA * tailDist
+                val tailY = cyPx + sinA * tailDist + gravityDrop * lenScale * 0.55f
+
+                // Subtle twinkle per spark near end of life
+                val twinkle = if (bt > 0.55f) {
+                    0.65f + 0.35f * sin((bt * 26f + i * 1.7f).toDouble()).toFloat()
+                } else {
+                    1f
+                }
+                val sparkColor = if (isOuter) tint else champagne
+                val sparkAlpha = (alpha * twinkle).coerceIn(0f, 0.72f)
+
+                drawLine(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color.Transparent, sparkColor.copy(alpha = sparkAlpha)),
+                        start = Offset(tailX, tailY),
+                        end = Offset(headX, headY),
+                    ),
+                    start = Offset(tailX, tailY),
+                    end = Offset(headX, headY),
+                    strokeWidth = if (isOuter) 1.55.dp.toPx() else 1.15.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+                // Glowing spark tip
+                drawCircle(
+                    color = champagne.copy(alpha = (sparkAlpha * 1.25f).coerceAtMost(0.85f)),
+                    radius = if (isOuter) 1.9.dp.toPx() else 1.3.dp.toPx(),
+                    center = Offset(headX, headY),
+                )
+            }
         }
 
-        drawFirework(Offset(size.width * 0.50f, 74.dp.toPx()), 37.dp.toPx(), 0.34f)
-        drawFirework(Offset(size.width * 0.19f, 270.dp.toPx()), 43.dp.toPx(), 0.23f)
-        drawFirework(Offset(size.width * 0.82f, 390.dp.toPx()), 50.dp.toPx(), 0.24f)
-        drawFirework(Offset(size.width * 0.28f, 650.dp.toPx()), 35.dp.toPx(), 0.18f)
-        drawFirework(Offset(size.width * 0.74f, 850.dp.toPx()), 44.dp.toPx(), 0.18f)
-
-        var y = step * 0.55f
-        var row = 0
-        while (y < size.height) {
-            var x = if (row % 2 == 0) step * 0.35f else step * 0.85f
-            while (x < size.width) {
-                drawCircle(gold.copy(alpha = 0.075f), radius = 11.dp.toPx(), center = Offset(x, y), style = Stroke(1.2.dp.toPx()))
-                drawCircle(gold.copy(alpha = 0.055f), radius = 4.dp.toPx(), center = Offset(x, y))
-                x += step
-            }
-            y += step
-            row++
-        }
+        // 5 staggered fireworks across upper & mid background
+        drawAnimatedFirework(0.50f, 76.dp.toPx(), 54.dp.toPx(), phaseOffset = 0.00f, rayCount = 22, tint = warmGold)
+        drawAnimatedFirework(0.18f, 235.dp.toPx(), 46.dp.toPx(), phaseOffset = 0.22f, rayCount = 18, tint = coralGold)
+        drawAnimatedFirework(0.84f, 340.dp.toPx(), 56.dp.toPx(), phaseOffset = 0.46f, rayCount = 20, tint = warmGold)
+        drawAnimatedFirework(0.24f, 560.dp.toPx(), 44.dp.toPx(), phaseOffset = 0.68f, rayCount = 16, tint = roseGold)
+        drawAnimatedFirework(0.76f, 740.dp.toPx(), 50.dp.toPx(), phaseOffset = 0.84f, rayCount = 18, tint = warmGold)
     }
 }
 
@@ -789,74 +906,118 @@ private fun HomeHeader(
 private fun FestivalLanternBlessing(
     blessing: String,
 ) {
-    val gold = Color(0xFFFFD36A)
+    val gold = Color(0xFFFFDF8E)
+    val deepGold = Color(0xFFD99A2E)
+    val swayTransition = rememberInfiniteTransition(label = "lantern_sway_$blessing")
+    val isRight = blessing.startsWith("如")
+    val swayDeg by swayTransition.animateFloat(
+        initialValue = if (isRight) 3.0f else -3.0f,
+        targetValue = if (isRight) -3.0f else 3.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (isRight) 2900 else 2600),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "sway_deg",
+    )
     Box(
         modifier = Modifier
-            .width(66.dp)
-            .height(92.dp),
+            .width(64.dp)
+            .height(94.dp)
+            .graphicsLayer {
+                rotationZ = swayDeg
+                transformOrigin = TransformOrigin(0.5f, 0f)
+            },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.matchParentSize()) {
             val centerX = size.width / 2f
-            val bodyLeft = 4.dp.toPx()
-            val bodyTop = 12.dp.toPx()
-            val bodyWidth = size.width - 8.dp.toPx()
-            val bodyHeight = 58.dp.toPx()
+            val bodyLeft = 6.dp.toPx()
+            val bodyTop = 14.dp.toPx()
+            val bodyWidth = size.width - 12.dp.toPx()
+            val bodyHeight = 54.dp.toPx()
             val baseY = bodyTop + bodyHeight
 
-            drawLine(gold, Offset(centerX, 0f), Offset(centerX, bodyTop), strokeWidth = 2.dp.toPx())
-            drawRoundRect(
-                color = gold,
-                topLeft = Offset(bodyLeft + 9.dp.toPx(), bodyTop - 4.dp.toPx()),
-                size = Size(bodyWidth - 18.dp.toPx(), 6.dp.toPx()),
-                cornerRadius = CornerRadius(3.dp.toPx()),
+            // Warm outer lantern halo
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x55FFCF6B), Color.Transparent),
+                    center = Offset(centerX, bodyTop + bodyHeight * 0.5f),
+                    radius = bodyWidth * 0.85f,
+                ),
+                radius = bodyWidth * 0.85f,
+                center = Offset(centerX, bodyTop + bodyHeight * 0.5f),
             )
+
+            // Hanging gold cord & ring
+            drawLine(gold, Offset(centerX, 0f), Offset(centerX, bodyTop - 3.dp.toPx()), strokeWidth = 1.6.dp.toPx())
+            drawCircle(gold, radius = 2.6.dp.toPx(), center = Offset(centerX, 4.dp.toPx()), style = Stroke(1.3.dp.toPx()))
+
+            // Lantern body (rich luminous palace red)
             drawRoundRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(Color(0xFFF04A43), Color(0xFFC41420)),
-                    startY = bodyTop,
-                    endY = baseY,
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFFF2553F), Color(0xFFD11B24), Color(0xFF9B0E17)),
+                    center = Offset(centerX, bodyTop + bodyHeight * 0.45f),
+                    radius = bodyWidth * 0.72f,
                 ),
                 topLeft = Offset(bodyLeft, bodyTop),
                 size = Size(bodyWidth, bodyHeight),
-                cornerRadius = CornerRadius(19.dp.toPx()),
+                cornerRadius = CornerRadius(22.dp.toPx()),
             )
+            // Subtle curved ribs (bamboo frame)
+            drawOval(
+                color = gold.copy(alpha = 0.25f),
+                topLeft = Offset(bodyLeft + bodyWidth * 0.20f, bodyTop + 1.dp.toPx()),
+                size = Size(bodyWidth * 0.60f, bodyHeight - 2.dp.toPx()),
+                style = Stroke(0.9.dp.toPx()),
+            )
+            // Outer fine gold rim
             drawRoundRect(
-                color = gold,
+                color = gold.copy(alpha = 0.88f),
                 topLeft = Offset(bodyLeft, bodyTop),
                 size = Size(bodyWidth, bodyHeight),
-                cornerRadius = CornerRadius(19.dp.toPx()),
-                style = Stroke(1.7.dp.toPx()),
+                cornerRadius = CornerRadius(22.dp.toPx()),
+                style = Stroke(1.3.dp.toPx()),
             )
-            repeat(3) { stripe ->
-                val x = bodyLeft + bodyWidth * (stripe + 1) / 4f
+
+            // Gold top & bottom palace caps
+            drawRoundRect(
+                brush = Brush.horizontalGradient(listOf(deepGold, gold, deepGold)),
+                topLeft = Offset(bodyLeft + 11.dp.toPx(), bodyTop - 3.5.dp.toPx()),
+                size = Size(bodyWidth - 22.dp.toPx(), 5.5.dp.toPx()),
+                cornerRadius = CornerRadius(2.5.dp.toPx()),
+            )
+            drawRoundRect(
+                brush = Brush.horizontalGradient(listOf(deepGold, gold, deepGold)),
+                topLeft = Offset(bodyLeft + 11.dp.toPx(), baseY - 1.5.dp.toPx()),
+                size = Size(bodyWidth - 22.dp.toPx(), 5.5.dp.toPx()),
+                cornerRadius = CornerRadius(2.5.dp.toPx()),
+            )
+
+            // Refined Chinese knot bead + graceful 5-strand silk tassel
+            val knotY = baseY + 8.dp.toPx()
+            drawLine(gold, Offset(centerX, baseY + 3.dp.toPx()), Offset(centerX, knotY), strokeWidth = 1.6.dp.toPx())
+            drawCircle(color = gold, radius = 3.dp.toPx(), center = Offset(centerX, knotY))
+            val tasselOffsets = listOf(-4.5f, -2.2f, 0f, 2.2f, 4.5f)
+            tasselOffsets.forEachIndexed { idx, dxDp ->
+                val endY = size.height - if (idx == 0 || idx == 4) 2.5.dp.toPx() else 0.5.dp.toPx()
                 drawLine(
-                    gold.copy(alpha = 0.28f),
-                    Offset(x, bodyTop + 5.dp.toPx()),
-                    Offset(x, baseY - 5.dp.toPx()),
-                    strokeWidth = 1.dp.toPx(),
+                    color = gold.copy(alpha = if (idx == 2) 0.95f else 0.72f),
+                    start = Offset(centerX + (dxDp * 0.35f).dp.toPx(), knotY + 2.5.dp.toPx()),
+                    end = Offset(centerX + dxDp.dp.toPx(), endY),
+                    strokeWidth = 1.05.dp.toPx(),
                 )
             }
-            drawRoundRect(
-                color = gold,
-                topLeft = Offset(bodyLeft + 9.dp.toPx(), baseY - 1.dp.toPx()),
-                size = Size(bodyWidth - 18.dp.toPx(), 6.dp.toPx()),
-                cornerRadius = CornerRadius(3.dp.toPx()),
-            )
-            drawLine(gold, Offset(centerX, baseY + 5.dp.toPx()), Offset(centerX, baseY + 14.dp.toPx()), strokeWidth = 2.dp.toPx())
-            drawLine(gold, Offset(centerX, baseY + 12.dp.toPx()), Offset(centerX - 7.dp.toPx(), size.height), strokeWidth = 1.3.dp.toPx())
-            drawLine(gold, Offset(centerX, baseY + 12.dp.toPx()), Offset(centerX + 7.dp.toPx(), size.height), strokeWidth = 1.3.dp.toPx())
         }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 9.dp, end = 9.dp, bottom = 14.dp),
+                .padding(start = 10.dp, end = 10.dp, bottom = 14.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = blessing.toCharArray().joinToString("\n"),
-                color = gold,
+                color = Color(0xFFFFF3CC),
                 fontFamily = FontFamily.Serif,
                 fontSize = 13.sp,
                 lineHeight = 14.sp,
