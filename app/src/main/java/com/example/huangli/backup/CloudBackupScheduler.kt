@@ -16,6 +16,7 @@ object CloudBackupScheduler {
             .setRequiresBatteryNotLow(true)
             .build()
         val request = PeriodicWorkRequestBuilder<CloudBackupWorker>(Duration.ofHours(24))
+            .setInitialDelay(Duration.ofHours(12))
             .setConstraints(constraints)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, Duration.ofMinutes(15))
             .build()

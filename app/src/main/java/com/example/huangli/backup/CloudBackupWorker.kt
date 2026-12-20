@@ -16,7 +16,7 @@ class CloudBackupWorker(
         val repository = AppContainer.backendRepository(applicationContext)
         if (!repository.state.value.isLoggedIn) return@runBlocking Result.success()
         try {
-            repository.backupNow(SOURCE_AUTO)
+            repository.autoBackupIfSafe()
             Result.success()
         } catch (error: BackendException) {
             when {
@@ -27,10 +27,6 @@ class CloudBackupWorker(
         } catch (_: Exception) {
             Result.retry()
         }
-    }
-
-    private companion object {
-        const val SOURCE_AUTO = "AUTO"
     }
 }
 

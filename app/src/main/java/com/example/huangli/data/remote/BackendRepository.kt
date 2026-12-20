@@ -105,6 +105,10 @@ class BackendRepository(
         val data = requestRaw("POST", "/api/v1/auth/login", body) as JSONObject
         val userObj = data.getJSONObject("user")
         saveSession(userObj, data.getJSONObject("tokens"))
+        val serverName = userObj.optString("displayName", "").trim()
+        if (serverName.isNotBlank() && personalization.state.value.displayName.isBlank()) {
+            personalization.setDisplayName(serverName)
+        }
         val serverOcc = userObj.optString("occupation", "").trim()
         if (serverOcc.isNotBlank() && personalization.state.value.occupation.isBlank()) {
             personalization.setOccupation(serverOcc)
@@ -179,6 +183,34 @@ class BackendRepository(
         } catch (error: Exception) {
             mutableRemoteContent.value = RemoteContentState(error = error.message ?: "后台内容读取失败")
         }
+    }
+
+    /** 判断本机是否已有记事、记账、八字档案或择吉收藏等有效用户数据，用于防止新装空白设备自动覆盖/挤掉云端历史备份。 */
+    fun hasMeaningfulLocalData(): Boolean {
+        val records = dailyRecords.state.value
+        val personal = personalization.state.value
+        val favs = electionFavorites?.state?.value.orEmpty()
+        return records.notes.isNotEmpty() ||
+            records.ledgerEntries.isNotEmpty() ||
+            records.customLedgerBooks.isNotEmpty() ||
+            records.initialAccountBalances.isNotEmpty() ||
+            records.monthlyBudgetCents > 0L ||
+            personal.savedBazi.isNotEmpty() ||
+            personal.activeBazi != null ||
+            favs.isNotEmpty()
+    }
+
+    /** 后台自动备份：若本机为空且云端已有历史备份，则跳过上传，避免空备份挤占 7 份历史名额。 */
+    suspend fun autoBackupIfSafe(): Boolean = withContext(Dispatchers.IO) {
+        if (!mutableState.value.isLoggedIn) return@withContext false
+        if (!hasMeaningfulLocalData()) {
+            val existing = runCatching { listBackups() }.getOrNull()
+            if (existing == null || existing.isNotEmpty()) {
+                return@withContext false
+            }
+        }
+        backupNow("AUTO")
+        true
     }
 
     suspend fun backupNow(source: String): CloudBackup = withContext(Dispatchers.IO) {

@@ -116,6 +116,7 @@ fun CloudAccountScreen(
     var backups by remember { mutableStateOf<List<CloudBackup>>(emptyList()) }
     var devices by remember { mutableStateOf<List<CloudDevice>>(emptyList()) }
     var restoring by remember { mutableStateOf<CloudBackup?>(null) }
+    var confirmingEmptyBackup by remember { mutableStateOf(false) }
     var accountAction by remember { mutableStateOf<AccountAction?>(null) }
     var oldPassword by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
@@ -277,6 +278,29 @@ fun CloudAccountScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showMonthPicker = false }) { Text("关闭") } },
+        )
+    }
+
+    if (confirmingEmptyBackup) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) confirmingEmptyBackup = false },
+            title = { Text("本机暂无业务数据", fontWeight = FontWeight.Bold) },
+            text = {
+                Text("当前本机还没有记事、记账或收藏记录，但云端已有历史备份。继续上传空备份会占用 1 个历史名额，建议先从下方列表恢复历史备份。确认仍要备份吗？")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmingEmptyBackup = false
+                        runAction {
+                            repository.backupNow("MANUAL")
+                            reloadBackups()
+                            message = "立即备份完成"
+                        }
+                    },
+                ) { Text("仍要备份") }
+            },
+            dismissButton = { TextButton(onClick = { confirmingEmptyBackup = false }) { Text("取消") } },
         )
     }
 
@@ -730,15 +754,26 @@ fun CloudAccountScreen(
                                                 occupation = occupation,
                                                 hobbies = hobbiesList,
                                             )
+                                            repository.backupNow("MANUAL")
+                                            reloadBackups()
+                                            reloadDevices()
+                                            password = ""
+                                            passwordAgain = ""
+                                            message = "注册成功，首份云备份已完成"
                                         } else {
                                             repository.login(account, password)
+                                            val latestBackups = repository.listBackups()
+                                            backups = latestBackups
+                                            reloadDevices()
+                                            password = ""
+                                            passwordAgain = ""
+                                            if (!repository.hasMeaningfulLocalData() && latestBackups.isNotEmpty()) {
+                                                restoring = latestBackups.firstOrNull { it.byteSize > 1024L } ?: latestBackups.first()
+                                                message = "登录成功！检测到云端已有历史备份，可直接恢复到本机"
+                                            } else {
+                                                message = "登录成功，已同步云端备份列表"
+                                            }
                                         }
-                                        repository.backupNow("MANUAL")
-                                        reloadBackups()
-                                        reloadDevices()
-                                        password = ""
-                                        passwordAgain = ""
-                                        message = if (registerMode) "注册成功，首份云备份已完成" else "登录成功，当前数据已备份"
                                     }
                                 }
                             },
@@ -750,7 +785,7 @@ fun CloudAccountScreen(
                             Icon(Icons.Outlined.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = if (registerMode) "注册并备份" else "登录并备份",
+                                text = if (registerMode) "注册并备份" else "登录账号",
                                 fontWeight = FontWeight.Bold,
                             )
                         }
@@ -768,10 +803,14 @@ fun CloudAccountScreen(
                     lastBackupText = state.lastBackupAt?.replace('T', ' ')?.take(16) ?: "暂无",
                     busy = busy,
                     onBackupNow = {
-                        runAction {
-                            repository.backupNow("MANUAL")
-                            reloadBackups()
-                            message = "立即备份完成"
+                        if (!repository.hasMeaningfulLocalData() && backups.any { it.byteSize > 1024L }) {
+                            confirmingEmptyBackup = true
+                        } else {
+                            runAction {
+                                repository.backupNow("MANUAL")
+                                reloadBackups()
+                                message = "立即备份完成"
+                            }
                         }
                     },
                     onRefresh = {
