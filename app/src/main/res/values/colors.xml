@@ -1,4 +1,5 @@
 <resources>
     <color name="vermilion">#A63A32</color>
+    <color name="vermilion_icon_bg">#E0291C</color>
     <color name="paper">#FBF6EA</color>
 </resources>

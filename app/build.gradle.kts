@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.huangli"
         minSdk = 26
         targetSdk = 37
-        versionCode = 85
-        versionName = "0.36.2"
+        versionCode = 86
+        versionName = "0.36.3"
         buildConfigField("String", "BACKEND_URL", "\"https://hl.srzxkj.com\"")
         buildConfigField("Boolean", "ALLOW_SELF_UPDATE", "true")
 
