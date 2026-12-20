@@ -474,6 +474,11 @@ fun ElectionScreen(
                         Text("${result.request.effectiveTitle} · 筛选结果", style = MaterialTheme.typography.titleLarge)
                         Text("优先 $preferred 天 · 备选 $alternatives 天 · 扫描 ${result.scannedDays} 天")
                         Text(
+                            text = "评级标准：同时满足「日宜 + 时宜 + 黄道吉时 + 不冲命盘」为优先；不犯忌但少一项以上为备选。",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
                             text = "${result.request.startDate}（${NoteBatchGenerator.formatLunarShort(result.request.startDate)}）至 ${result.request.endDate}（${NoteBatchGenerator.formatLunarShort(result.request.endDate)}）· 北京时间",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -587,6 +592,29 @@ private fun ElectionDetailSheet(
                     Text("阳历：$solarDate  ${timeRange(slot)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text("农历：$lunarLabel", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                     Text(slot.grade.displayName, color = gradeColor(slot.grade), fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    val gradeReason = remember(slot) { buildElectionGradeExplanation(slot) }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = gradeColor(slot.grade).copy(alpha = 0.09f),
+                        border = BorderStroke(1.dp, gradeColor(slot.grade).copy(alpha = 0.25f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = gradeReason.first,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = gradeColor(slot.grade),
+                            )
+                            Text(
+                                text = gradeReason.second,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                lineHeight = 18.sp,
+                            )
+                        }
+                    }
                 }
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -763,6 +791,43 @@ private fun gradeColor(grade: ElectionGrade) = when (grade) {
     ElectionGrade.ALTERNATIVE -> MaterialTheme.colorScheme.primary
     ElectionGrade.INSUFFICIENT -> MaterialTheme.colorScheme.onSurfaceVariant
     ElectionGrade.REJECTED -> MaterialTheme.colorScheme.error
+}
+
+private fun buildElectionGradeExplanation(slot: ElectionSlot): Pair<String, String> {
+    val hasPersonalClash = slot.personalNotes.any { it.contains("冲") }
+    return when (slot.grade) {
+        ElectionGrade.PREFERRED -> {
+            "为什么是「${slot.grade.displayName}」？" to
+                "同时满足 4 项吉格：✓ 当日宜此事 · ✓ 此时辰宜此事 · ✓ 黄道吉时（${slot.deity}）· ✓ 无个人命盘相冲。"
+        }
+        ElectionGrade.ALTERNATIVE -> {
+            val gaps = buildList {
+                if (slot.dayVerdict != ElectionVerdict.SUITABLE) add("当日宜忌为「${slot.dayVerdict.displayName}」（未明确列宜）")
+                if (slot.hourVerdict != ElectionVerdict.SUITABLE) add("此时辰宜忌为「${slot.hourVerdict.displayName}」（未明确列宜）")
+                if (!slot.yellowPath) add("此时辰为黑道值神（${slot.deity}），非黄道吉时")
+                if (hasPersonalClash) add("与所选个人命盘存在地支相冲")
+            }
+            val detail = if (gaps.isEmpty()) {
+                "日时均不犯忌，可作为备选时段使用。"
+            } else {
+                "日时均不犯忌，可作为备选；未列为「优先」是因为：${gaps.joinToString("；")}。"
+            }
+            "为什么是「${slot.grade.displayName}」？" to detail
+        }
+        ElectionGrade.INSUFFICIENT -> {
+            "为什么是「${slot.grade.displayName}」？" to
+                "当日与该时辰的传统通书均未收录该事项的明确宜忌条目，建议优先选择明确列「宜」的时段。"
+        }
+        ElectionGrade.REJECTED -> {
+            val reasons = buildList {
+                if (slot.dayVerdict == ElectionVerdict.AVOID) add("当日明确忌此事")
+                if (slot.hourVerdict == ElectionVerdict.AVOID) add("此时辰明确忌此事")
+                if (hasPersonalClash) add("与所选个人命盘相冲且已开启排除")
+            }
+            "为什么「${slot.grade.displayName}」？" to
+                (if (reasons.isEmpty()) "该时段不符合所选筛选条件。" else "触发排除项：${reasons.joinToString("；")}。")
+        }
+    }
 }
 
 private fun timeRange(slot: ElectionSlot): String {
