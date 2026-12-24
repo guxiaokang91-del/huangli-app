@@ -80,9 +80,7 @@ fun UpdatePrompt(
         InAppApkUpdater.canDownloadDirectly(version.downloadUrl)
     }
     var downloading by remember { mutableStateOf(false) }
-    var downloadedBytes by remember { mutableLongStateOf(0L) }
-    var totalBytes by remember { mutableLongStateOf(-1L) }
-    var progress by remember { mutableFloatStateOf(0f) }
+    var dlState by remember { mutableStateOf(UpdateDownloadProgress()) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -95,15 +93,24 @@ fun UpdatePrompt(
                     Text("这是必须安装的版本，更新完成后即可继续使用。", color = MaterialTheme.colorScheme.error)
                 }
                 if (downloading) {
-                    if (totalBytes > 0L) {
+                    if (dlState.applyingPatch) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text("增量补丁下载完成，正在本地合成安装包…", style = MaterialTheme.typography.bodySmall)
+                    } else if (dlState.totalBytes > 0L) {
+                        val prog = (dlState.downloadedBytes.toFloat() / dlState.totalBytes.toFloat()).coerceIn(0f, 1f)
                         LinearProgressIndicator(
-                            progress = { progress.coerceIn(0f, 1f) },
+                            progress = { prog },
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        val pct = (progress * 100f).toInt().coerceIn(0, 100)
-                        val dlMb = String.format(java.util.Locale.US, "%.1f", downloadedBytes / (1024f * 1024f))
-                        val totMb = String.format(java.util.Locale.US, "%.1f", totalBytes / (1024f * 1024f))
-                        Text("正在应用内下载更新：$pct%（$dlMb / $totMb MB）", style = MaterialTheme.typography.bodySmall)
+                        val pct = (prog * 100f).toInt().coerceIn(0, 100)
+                        val dlMb = String.format(java.util.Locale.US, "%.1f", dlState.downloadedBytes / (1024f * 1024f))
+                        val totMb = String.format(java.util.Locale.US, "%.1f", dlState.totalBytes / (1024f * 1024f))
+                        val label = if (dlState.isIncrementalPatch && dlState.savedPercent > 0) {
+                            "增量更新下载中：$pct%（$dlMb / $totMb MB，已省流 ${dlState.savedPercent}%）"
+                        } else {
+                            "正在应用内下载更新：$pct%（$dlMb / $totMb MB）"
+                        }
+                        Text(label, style = MaterialTheme.typography.bodySmall)
                     } else {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         Text("正在应用内下载更新…", style = MaterialTheme.typography.bodySmall)
@@ -121,15 +128,12 @@ fun UpdatePrompt(
                     if (canDirectInstall) {
                         downloading = true
                         errorMsg = null
+                        dlState = UpdateDownloadProgress()
                         scope.launch {
                             val result = InAppApkUpdater.downloadAndInstall(
                                 context = context,
                                 downloadUrl = version.downloadUrl,
-                                onProgress = { dl, tot ->
-                                    downloadedBytes = dl
-                                    totalBytes = tot
-                                    if (tot > 0L) progress = dl.toFloat() / tot.toFloat()
-                                },
+                                onProgress = { p -> dlState = p },
                             )
                             downloading = false
                             if (result.isFailure) {
