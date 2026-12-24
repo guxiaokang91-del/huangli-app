@@ -6,8 +6,22 @@ import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import com.example.huangli.data.remote.RemoteHolidaySync
+import com.example.huangli.ui.i18n.I18nText as Text
+import com.example.huangli.ui.remote.PlayInAppUpdateController
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,8 +57,15 @@ import com.example.huangli.widget.WidgetLayoutKind
 import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
+    private var playUpdateController: PlayInAppUpdateController? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        RemoteHolidaySync.loadCachedImmediately(applicationContext)
+        val updateController = PlayInAppUpdateController(this).also {
+            playUpdateController = it
+            it.checkAndStartFlexibleUpdate(this)
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(
                 android.graphics.Color.TRANSPARENT,
@@ -129,6 +150,7 @@ class MainActivity : FragmentActivity() {
                             biometricStatus = BiometricAuthHelper.detectHardwareStatus(applicationContext)
                             HuangliAppWidgetProvider.syncInstalledCount(applicationContext)
                             ReminderScheduler.syncAll(applicationContext)
+                            playUpdateController?.onResume()
                         }
                         else -> Unit
                     }
@@ -139,6 +161,7 @@ class MainActivity : FragmentActivity() {
 
             LaunchedEffect(Unit) {
                 backendRepository.refreshPublicContent()
+                RemoteHolidaySync.syncIfNeeded(applicationContext)
                 ReminderScheduler.syncAll(applicationContext)
                 HuangliAppWidgetProvider.syncInstalledCount(applicationContext)
                 HuangliAppWidgetProvider.notifyUpdate(applicationContext)
@@ -379,9 +402,45 @@ class MainActivity : FragmentActivity() {
                                 } else null,
                             )
                         }
+                        val playUpdateDownloaded by updateController.isDownloaded.collectAsStateWithLifecycle()
+                        if (playUpdateDownloaded) {
+                            Surface(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 16.dp, vertical = 72.dp)
+                                    .fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.inverseSurface,
+                                tonalElevation = 6.dp,
+                                shadowElevation = 6.dp,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "新版本已下载完成，重启即可更新",
+                                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(onClick = { updateController.completeUpdate() }) {
+                                        Text("立即重启", color = MaterialTheme.colorScheme.inversePrimary)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        playUpdateController?.release()
+        playUpdateController = null
+        super.onDestroy()
     }
 }

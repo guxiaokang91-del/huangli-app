@@ -39,6 +39,13 @@ data class RegionalDayInfo(
  */
 object RegionalHolidayEngine {
 
+    @Volatile
+    private var remoteCnSchedule: Map<LocalDate, Pair<String, Boolean>> = emptyMap()
+
+    fun applyRemoteCnSchedule(entries: Map<LocalDate, Pair<String, Boolean>>) {
+        remoteCnSchedule = entries.toMap()
+    }
+
     fun resolve(
         date: LocalDate,
         lang: ResolvedLanguage,
@@ -55,8 +62,8 @@ object RegionalHolidayEngine {
     private fun resolveChinaMainland(date: LocalDate): RegionalDayInfo {
         val memorial = CN_MEMORIALS[date.monthValue to date.dayOfMonth]
 
-        // 优先使用 2026-2027 显式节假日放假/调休表，其次调用 Tyme4j 内置 LegalHoliday，再兜底未来年份法定日期
-        val explicit = CN_EXPLICIT_SCHEDULE[date]
+        // 优先使用远程热拉取缓存的节假日/调休表，其次使用内置显式表，再次调用 Tyme4j，最后兜底未来年份法定日期
+        val explicit = remoteCnSchedule[date] ?: CN_EXPLICIT_SCHEDULE[date]
         if (explicit != null) {
             val (name, isWork) = explicit
             return if (isWork) {

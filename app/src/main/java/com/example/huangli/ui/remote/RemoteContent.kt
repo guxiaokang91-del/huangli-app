@@ -28,8 +28,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.example.huangli.data.AppContainer
 import com.example.huangli.ui.i18n.AppLocalization
 import com.example.huangli.ui.i18n.I18nText as Text
@@ -70,21 +75,77 @@ fun UpdatePrompt(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val canDirectInstall = remember(version.downloadUrl) {
+        InAppApkUpdater.canDownloadDirectly(version.downloadUrl)
+    }
+    var downloading by remember { mutableStateOf(false) }
+    var downloadedBytes by remember { mutableLongStateOf(0L) }
+    var totalBytes by remember { mutableLongStateOf(-1L) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
     AlertDialog(
-        onDismissRequest = { if (!version.mustUpdate) onDismiss() },
+        onDismissRequest = { if (!version.mustUpdate && !downloading) onDismiss() },
         title = { Text(if (version.mustUpdate) "需要更新后继续使用" else "发现新版本 ${version.versionName}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(version.releaseNotes.ifBlank { "修复已知问题并改善使用体验。" })
-                if (version.mustUpdate) Text("这是必须安装的版本，更新完成后即可继续使用。", color = MaterialTheme.colorScheme.error)
+                if (version.mustUpdate) {
+                    Text("这是必须安装的版本，更新完成后即可继续使用。", color = MaterialTheme.colorScheme.error)
+                }
+                if (downloading) {
+                    if (totalBytes > 0L) {
+                        LinearProgressIndicator(
+                            progress = { progress.coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        val pct = (progress * 100f).toInt().coerceIn(0, 100)
+                        val dlMb = String.format(java.util.Locale.US, "%.1f", downloadedBytes / (1024f * 1024f))
+                        val totMb = String.format(java.util.Locale.US, "%.1f", totalBytes / (1024f * 1024f))
+                        Text("正在应用内下载更新：$pct%（$dlMb / $totMb MB）", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text("正在应用内下载更新…", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                errorMsg?.let { err ->
+                    Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
             }
         },
         confirmButton = {
-            Button(onClick = { openExternal(context, version.downloadUrl, "更新地址暂不可用") }) {
-                Text("下载更新")
+            Button(
+                enabled = !downloading,
+                onClick = {
+                    if (canDirectInstall) {
+                        downloading = true
+                        errorMsg = null
+                        scope.launch {
+                            val result = InAppApkUpdater.downloadAndInstall(
+                                context = context,
+                                downloadUrl = version.downloadUrl,
+                                onProgress = { dl, tot ->
+                                    downloadedBytes = dl
+                                    totalBytes = tot
+                                    if (tot > 0L) progress = dl.toFloat() / tot.toFloat()
+                                },
+                            )
+                            downloading = false
+                            if (result.isFailure) {
+                                errorMsg = "应用内下载失败，将为您打开外部链接下载"
+                                openExternal(context, version.downloadUrl, "更新地址暂不可用")
+                            }
+                        }
+                    } else {
+                        openExternal(context, version.downloadUrl, "更新地址暂不可用")
+                    }
+                },
+            ) {
+                Text(if (downloading) "下载中…" else if (canDirectInstall) "立即更新" else "下载更新")
             }
         },
-        dismissButton = if (version.mustUpdate) null else {
+        dismissButton = if (version.mustUpdate || downloading) null else {
             { TextButton(onClick = onDismiss) { Text("稍后更新") } }
         },
     )

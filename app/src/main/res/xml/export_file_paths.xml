@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="ledger_exports" path="exports/" />
     <cache-path name="voucher_scans" path="voucher_scans/" />
+    <cache-path name="apk_updates" path="updates/" />
 </paths>

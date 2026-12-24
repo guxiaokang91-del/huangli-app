@@ -1012,6 +1012,12 @@ object AppLocalization {
         "去 Google Play 评分" to "Rate on Google Play",
         "不再提示" to "Don't Ask Again",
         "稍后再说" to "Maybe Later",
+        "新版本已下载完成，重启即可更新" to "Update downloaded — restart to apply",
+        "立即重启" to "Restart",
+        "立即更新" to "Update Now",
+        "下载中…" to "Downloading…",
+        "正在应用内下载更新…" to "Downloading update…",
+        "应用内下载失败，将为您打开外部链接下载" to "In-app download failed, opening browser…",
 
         // Life Trajectory Screen
         "人生分析" to "Life Trajectory Analysis",

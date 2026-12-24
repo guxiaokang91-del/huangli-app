@@ -110,6 +110,7 @@ dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("com.android.installreferrer:installreferrer:2.2")
     implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+    "playImplementation"("com.google.android.play:app-update-ktx:2.1.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
