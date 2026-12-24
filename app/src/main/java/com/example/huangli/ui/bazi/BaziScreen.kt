@@ -1,5 +1,7 @@
 package com.example.huangli.ui.bazi
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -77,6 +79,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -237,6 +240,7 @@ fun BaziScreen(
         item { ChartSummary(chart, onDayMasterClick = { selectedBaziEntry = BaziEncyclopedia.explainStem(chart.dayMaster) }) }
         item { BaziChartTable(chart, onShenshaClick = { selectedShensha = it }, onEntryClick = { selectedBaziEntry = it }) }
         item { KeyInfoCard(chart, onViewFullGuidance = { showFullGuidance = true }, onEntryClick = { selectedBaziEntry = it }) }
+        item { PaipanWebPromoCard() }
         item { BoneWeightCard(chart, onEntryClick = { selectedBaziEntry = it }) }
         item { LuckCycleCard(chart, calculator, locateCurrentToken) }
     }
@@ -565,65 +569,369 @@ private fun KeyInfoCard(
 ) {
     val profile = chart.dayMasterProfile
     val explain: (String, String) -> Unit = { k, v -> onEntryClick(BaziEncyclopedia.explainKeyConcept(k, v)) }
-    ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("命盘信息", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("点击词条看释义", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1, softWrap = false)
+    val useEl = profile.useGod.comprehensiveUseGod
+    val joyEl = profile.useGod.comprehensiveJoyGod
+
+    ElevatedCard(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // 顶部标题栏
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "命盘信息",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            "点击任意词条查看详解 · 学术派同源算法",
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable(onClick = onViewFullGuidance),
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                    ) {
+                        Text(
+                            "完整指导 ›",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
             }
+
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // 1. 核心三指标卡片（旺衰 / 喜用神 / 格局）
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    // 日主旺衰
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { explain("日主旺衰", profile.strength.level.displayName) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f),
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text("日主旺衰", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                profile.strength.level.displayName,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            ) {
+                                Text(
+                                    "${profile.strength.supportPercent}分",
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+
+                    // 喜用神
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(onClick = onViewFullGuidance),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f)),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text("喜用神", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Surface(shape = CircleShape, color = fiveElementColor(useEl)) {
+                                    Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                                        Text(useEl, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Surface(shape = CircleShape, color = fiveElementColor(joyEl).copy(alpha = 0.85f)) {
+                                    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                                        Text(joyEl, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                            Text(
+                                "用$useEl · 喜$joyEl",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+
+                    // 格局
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onEntryClick(BaziEncyclopedia.explainPattern(profile.pattern.name, profile.pattern.basis)) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.38f),
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.25f)),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text("命局格局", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                profile.pattern.name,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                "看释义 ›",
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                // 格局依据条
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onEntryClick(BaziEncyclopedia.explainPattern(profile.pattern.name, profile.pattern.basis)) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                ) {
+                    Text(
+                        "格局依据：${profile.pattern.basis}",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 18.sp,
+                    )
+                }
+
+                // 传统特别提示（如有）
+                chart.traditionalNotices.forEach { notice ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.3f)),
+                    ) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(notice.title, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("${notice.message}（依据：${notice.evidence}）", color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, lineHeight = 18.sp)
+                        }
+                    }
+                }
+
+                // 2. 胎元 · 命宫 · 身宫 三宫并排
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        "胎元" to chart.fetalOrigin,
+                        "命宫" to chart.ownSign,
+                        "身宫" to chart.bodySign,
+                    ).forEach { (label, value) ->
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { explain(label, value) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 9.dp, horizontal = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                GanzhiText(value, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
+                }
+
+                // 3. 常用神煞：禄神 / 文昌 / 五鬼 三列并排 + 天乙贵人独立全宽卡（避免长文折行拉出空白）
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SpiritMiniCard(
+                            label = "禄神",
+                            text = profile.luShen.displayText,
+                            isAfflicted = profile.luShen.isAfflicted,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            onClick = { explain("禄神", profile.luShen.displayText) },
+                        )
+                        SpiritMiniCard(
+                            label = "文昌",
+                            text = profile.wenChang.displayText,
+                            isAfflicted = false,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            onClick = { explain("文昌", profile.wenChang.displayText) },
+                        )
+                        SpiritMiniCard(
+                            label = "五鬼",
+                            text = profile.wuGui.displayText,
+                            isAfflicted = false,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            onClick = { explain("五鬼", profile.wuGui.displayText) },
+                        )
+                    }
+                    SpiritMiniCard(
+                        label = "天乙贵人",
+                        text = profile.tianYi.displayText,
+                        isAfflicted = profile.tianYi.isAfflicted,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { explain("天乙贵人", profile.tianYi.displayText) },
+                    )
+                }
+
+                // 4. 天干 / 地支合冲刑害
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)) {
+                                Text("天干", modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp), color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Text(chart.heavenlyStemNote, modifier = Modifier.weight(1f), fontSize = 12.5.sp, lineHeight = 18.sp)
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f)) {
+                                Text("地支", modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp), color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Text(chart.earthlyBranchNote, modifier = Modifier.weight(1f), fontSize = 12.5.sp, lineHeight = 18.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpiritMiniCard(
+    label: String,
+    text: String,
+    isAfflicted: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(13.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(13.dp),
+        color = if (isAfflicted) {
+            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
+        },
+        border = BorderStroke(
+            0.6.dp,
+            if (isAfflicted) MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+            else MaterialTheme.colorScheme.outline.copy(alpha = 0.18f),
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { explain("日主旺衰", profile.strength.level.displayName) },
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "日主旺衰",
-                    color = MaterialTheme.colorScheme.primary,
+                    label,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.width(if (LocalAppLanguage.current == ResolvedLanguage.EN) 108.dp else 64.dp),
+                    color = if (isAfflicted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 )
-                Text(profile.strength.level.displayName, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false)
-                TextButton(
-                    onClick = onViewFullGuidance,
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                ) {
-                    Text("查看完整指导", fontSize = 12.sp)
-                }
+                Text("›", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            InfoLine("格局", "${profile.pattern.name} · ${profile.pattern.basis}", onClick = {
-                onEntryClick(BaziEncyclopedia.explainPattern(profile.pattern.name, profile.pattern.basis))
-            })
-            chart.traditionalNotices.forEach { notice ->
-                InfoLine(
-                    notice.title,
-                    "${notice.message}\n依据：${notice.evidence}",
-                    valueColor = MaterialTheme.colorScheme.error,
-                )
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-            InfoLine(
-                "禄神",
-                profile.luShen.displayText,
-                valueColor = if (profile.luShen.isAfflicted) MaterialTheme.colorScheme.error else null,
-                colorGanzhi = true,
-                onClick = { explain("禄神", profile.luShen.displayText) },
+            Text(
+                text = text,
+                color = if (isAfflicted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
             )
-            InfoLine("五鬼", profile.wuGui.displayText, colorGanzhi = true, onClick = { explain("五鬼", profile.wuGui.displayText) })
-            InfoLine(
-                "天乙贵人",
-                profile.tianYi.displayText,
-                valueColor = if (profile.tianYi.isAfflicted) MaterialTheme.colorScheme.error else null,
-                colorGanzhi = true,
-                onClick = { explain("天乙贵人", profile.tianYi.displayText) },
-            )
-            InfoLine("文昌", profile.wenChang.displayText, colorGanzhi = true, onClick = { explain("文昌", profile.wenChang.displayText) })
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-            InfoLine("胎元", chart.fetalOrigin, colorGanzhi = true, onClick = { explain("胎元", chart.fetalOrigin) })
-            InfoLine("命宫", chart.ownSign, colorGanzhi = true, onClick = { explain("命宫", chart.ownSign) })
-            InfoLine("身宫", chart.bodySign, colorGanzhi = true, onClick = { explain("身宫", chart.bodySign) })
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-            InfoLine("天干", chart.heavenlyStemNote)
-            InfoLine("地支", chart.earthlyBranchNote)
         }
     }
 }
@@ -649,7 +957,72 @@ private fun FullGuidanceSheet(chart: BaziChart, onDismiss: () -> Unit, onOpenLif
                 contentPadding = PaddingValues(start = 14.dp, top = 8.dp, end = 14.dp, bottom = 24.dp),
             ) {
                 item { Button(onOpenLife, Modifier.fillMaxWidth().padding(bottom = 12.dp)) { Text("人生分析 · 财运 / 官运 / 婚姻 / 桃花") } }
+                item { PaipanWebPromoCard(compact = true, modifier = Modifier.padding(bottom = 12.dp)) }
                 item { UseGodAnalysisCard(chart) }
+            }
+        }
+    }
+}
+
+private const val PAIPAN_PROMO_URL = "https://paipan.srzxkj.com/?from=huangli_app"
+
+@Composable
+private fun PaipanWebPromoCard(compact: Boolean = false, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val openPaipanWeb = {
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(PAIPAN_PROMO_URL)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+        Unit
+    }
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = if (compact) 12.dp else 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "专业八字排盘 · 官网深度版",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                ) {
+                    Text(
+                        "专业版",
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            Text(
+                "本页为简洁排盘（已与专业排盘采用同一套学术派旺衰与喜用算法）。如需查看真太阳时校正、全盘铁口直断、十年大运财运/婚姻走势、神煞格局详解及 AI 大师问答，请前往专业排盘官网：",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+            )
+            Button(
+                onClick = openPaipanWeb,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Text("前往完整排盘官网（paipan.srzxkj.com）↗", fontWeight = FontWeight.Bold)
             }
         }
     }

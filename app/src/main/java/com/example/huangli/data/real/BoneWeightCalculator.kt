@@ -1,13 +1,14 @@
 package com.example.huangli.data.real
 
+import com.example.huangli.domain.model.BaziGender
 import com.example.huangli.domain.model.BoneWeightPart
 import com.example.huangli.domain.model.BoneWeightResult
 import com.tyme.solar.SolarTime
 import kotlin.math.abs
 
-/** 传统称骨查表：农历年柱、月、日、时四项以“钱”为整数相加。 */
+/** 传统称骨查表（与排盘 App 一致：区分男命/女命歌诀）：农历年柱、月、日、时四项以“钱”为整数相加。 */
 internal object BoneWeightCalculator {
-    fun calculate(solarTime: SolarTime): BoneWeightResult {
+    fun calculate(solarTime: SolarTime, gender: BaziGender = BaziGender.MALE): BoneWeightResult {
         val lunarDay = solarTime.lunarHour.lunarDay
         val lunarMonth = lunarDay.lunarMonth
         val yearPillar = lunarMonth.lunarYear.sixtyCycle.name
@@ -21,7 +22,12 @@ internal object BoneWeightCalculator {
             BoneWeightPart("生时", "${branch}时", HOUR_WEIGHTS.getValue(branch)),
         )
         val total = parts.sumOf { it.qian }
-        return BoneWeightResult(total, parts, POEMS[total] ?: "此骨重暂无对应歌诀。")
+        val poem = if (gender == BaziGender.FEMALE) {
+            FEMALE_POEMS[total] ?: POEMS[total]
+        } else {
+            POEMS[total]
+        } ?: "此骨重暂无对应歌诀。"
+        return BoneWeightResult(total, parts, poem)
     }
 
     private val YEAR_WEIGHTS = mapOf(
@@ -34,7 +40,7 @@ internal object BoneWeightCalculator {
         "庚子" to 7, "辛丑" to 7, "壬寅" to 9, "癸卯" to 12, "甲辰" to 8, "乙巳" to 7,
         "丙午" to 13, "丁未" to 5, "戊申" to 14, "己酉" to 5, "庚戌" to 9, "辛亥" to 17,
         "壬子" to 5, "癸丑" to 7, "甲寅" to 12, "乙卯" to 8, "丙辰" to 8, "丁巳" to 6,
-        "戊午" to 19, "己未" to 6, "庚申" to 8, "辛酉" to 16, "壬戌" to 10, "癸亥" to 6,
+        "戊午" to 19, "己未" to 6, "庚申" to 8, "辛酉" to 16, "壬戌" to 10, "癸亥" to 7,
     )
     private val MONTH_WEIGHTS = listOf(6, 7, 18, 9, 5, 16, 9, 15, 18, 8, 9, 5)
     private val DAY_WEIGHTS = listOf(
@@ -99,4 +105,58 @@ internal object BoneWeightCalculator {
         "此命生成大不同，公侯卿相在其中，一生自有逍遥福，富贵荣华极品隆。",
         "此格世界罕有生，十代积善产此人，天上紫微来照命，统治万民乐太平。",
     ).mapIndexed { index, poem -> index + 21 to poem }.toMap()
+
+    private val FEMALE_POEMS = mapOf(
+        21 to "生身此命运不通，乌云盖月黑朦胧，莫向故园载花木，可来幽地种青松。",
+        22 to "女命孤冷独凄身，此身推来路乞人，操心烦恼难度日，一生痛苦度光阴。",
+        23 to "女命生来轻薄人，营谋事作难称心，六亲骨肉亦无靠，奔走劳碌困苦门。",
+        24 to "女命推来福禄无，治家艰难辛苦多，丈夫儿女不亲爱，奔走他乡作游姑。",
+        25 to "此命一身八字低，家庭艰辛多苦妻，娘家亲友冷如炭，一生勤劳多忧眉。",
+        26 to "平生依禄但苦求，两次配夫带忧愁，咸酸苦辣他偿过，晚年衣食本无忧。",
+        27 to "此格做事单独强，难告夫君作主张，心问口来口问心，晚景衣禄宜自生。",
+        28 to "女命生来八字轻，为善作事也无因，你把别人当亲生，别人对你假殷情。",
+        29 to "花枝艳来硬性身，自奔自力不求人，若问求财方可止，在苦有甜度光阴。",
+        30 to "女命推来比郎强，婚姻大事碍无障，中年走过坎坷地，末年渐经行前强。",
+        31 to "早年行运在忙头，劳碌奔波苦勤求，费力劳心把家立，后来晚景名忧愁。",
+        32 to "时逢运来带吉神，从有凶星转灰尘，真变假来假成真，结拜弟妹当亲生。",
+        33 to "初限命中有变化，中年可比树落花，勤俭持家难度日，晚年成业享荣华。",
+        34 to "矮巴勾枣难捞枝，看破红尘最相宜，谋望求财空费力，婚姻三娶两次离。",
+        35 to "女子走冰怕冰薄，出行交易受残霜，婚姻周郎休此意，官司口舌须相加。",
+        36 to "忧悉常锁两眉间，家业挂心不等闲，从今以后防口角，任意行移不相关。",
+        37 to "此命推来费运多，若作摧群受折磨，山路崎岖吊下耳，左插右安心难留。",
+        38 to "凤鸣岐山四方扬，女命逢此大吉昌，走失夫君音信有，晚年衣禄财盈箱。",
+        39 to "女命推来运未能，劳碌奔波一场空，好似俊鸟在笼锁，中年末限凄秋风。",
+        40 to "目前月令运不良，千辛万苦受煎熬，女身受得多苦难，晚年福禄比蜜甜。",
+        41 to "此命推来一般艰，女子为人很非凡，中年逍遥多自在，晚年更比中年超。",
+        42 to "杜井破废已多年，今有泉水出来鲜，资生济竭人称美，中运来转喜安然。",
+        43 to "推车靠涯道路通，女名求财也无穷，婚姻出配无阻碍，疾病口舌离身躬。",
+        44 to "夜梦金银醒来空，立志谋业运不通，婚姻难成交易散，夫君趟失未见踪。",
+        45 to "女命终身驳杂多，六亲骨肉不相助，命中男女都难养，劳碌辛苦还奔波。",
+        46 to "孤舟行水离沙滩，离乡出外早过家，是非口舌皆无碍，婚姻合配紫微房。",
+        47 to "时来运转喜开颜，多年枯木逢春花，枝叶重生多茂盛，凡人见得都赞夸。",
+        48 to "一朵鲜花镜中开，看着极好取不来，劝你休把镜花想，此命推来主可癫。",
+        49 to "一生为人福宏名，心兹随君显门庭，容貌美丽惹人爱，银钱富足万事成。",
+        50 to "马氏太公不相和，好命逢此忧凝多，恩人无义反为仇，是非平地起风波。",
+        51 to "肥羊一群入出场，防虎逢之把口张，适口充饥心欢喜，女命八字大吉昌。",
+        52 to "顺风行舟扯起帆，上天又助一顺风，不用费力逍遥去，任意顺行大亨通。",
+        53 to "此命相貌眉目清，文武双全功名成，一生衣禄皆无缺，可算世上积福人。",
+        54 to "运开满腹好文章，谋事求财大吉祥，出行交易多得稳，到处亨通姓名扬。",
+        55 to "发政旅仁志量高，女命求财任他乡，交舍婚姻多有意，无君出外有音耗。",
+        56 to "明珠辉吐离埃来，女有口有清散开，走失郎君当两归，交易有成永无灾。",
+        57 to "游鱼戏水被网惊，踊身变化入龙门，三根杨柳垂金钱，万朵桃花显价能。",
+        58 to "此命推来转悠悠，时运未来莫强求，幸得今日重返点，自有好运在后头。",
+        59 to "雨雪载途活泥泞，交易不安难出生，疾病还拉婚姻慢，谋望求财事难寻。",
+        60 to "女命八字喜气和，谋事求财吉庆多，口舌渐消疾病少，夫君走别归老窠。",
+        61 to "缘木求鱼事多难，虽不得鱼无害反，若是行险弄巧地，事不遂心枉安凡。",
+        62 to "指日高升气象新，走失待人有信音，好命遇事遂心好，伺病口舌皆除根。",
+        63 to "五官脱运难抬头，妇命须当把财求，交易少行有人助，一生衣禄不须愁。",
+        64 to "俊鸟曾得出笼中，脱离为难显威风，一朝得意福力至，东南西北任意通。",
+        65 to "女命推来福非轻，慈善为事受人敬，天降文王开基业，八百年来富贵门。",
+        66 to "时来运转闺阁楼，贤德淑女君子求，击鼓乐之大吉庆，女命逢此喜悠悠。",
+        67 to "乱丝无头定有头，碰得亲事暂折磨，交易出行无好处，谋事求财心不遂。",
+        68 to "水底明月不可捞，女命早限运未高，交易出行难获利，末运终得渐见好。",
+        69 to "太公封祖不非凡，女子求财稳如山，交易合伙多吉庆，疾病口角遗天涯。",
+        70 to "本命推断喜气新，恰遇郎君金遂心，坤身来交正当运，富贵衣禄乐平生。",
+        71 to "此命推来宏运交，不须再愁苦劳难，一生身有衣禄福，安享荣华胜班超。",
+    )
 }

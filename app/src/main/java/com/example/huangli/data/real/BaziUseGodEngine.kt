@@ -16,34 +16,7 @@ internal object BaziUseGodEngine {
         strength: BaziStrengthCalculation,
         climateMonthBranch: String? = null,
     ): BaziUseGodAnalysis {
-        val dayElement = BaziTenGodEngine.elementOfStem(dayStem)
-        val follow = BaziFollowPatternEngine.analyze(strength)
-        val fuyi = BaziFuyiEngine.analyze(dayElement, strength)
-        val tiaohou = BaziTiaohouEngine.analyze(cycles, dayStem, strength, climateMonthBranch)
-        val tongguan = BaziTongguanEngine.analyze(dayElement, strength)
-        val ranking = simulateElements(dayElement, pattern, strength, fuyi, tiaohou, tongguan, if (cycles.size == 4) "原局" else "当前组合")
-            .sortedByDescending { it.score }
-            .mapIndexed { index, item -> item.copy(role = RANK_ROLES[index]) }
-
-        return BaziUseGodAnalysis(
-            followPattern = follow.result,
-            followEvidence = follow.evidence,
-            fuyiUseGod = fuyi.primaryElement,
-            fuyiJoyGod = fuyi.secondaryElement,
-            fuyiReason = fuyi.reason,
-            tiaohouPrimary = tiaohou.primaryStem,
-            tiaohouSecondary = tiaohou.secondaryStem,
-            tiaohouThird = tiaohou.thirdStem,
-            tiaohouStatus = tiaohou.status,
-            tiaohouReason = tiaohou.reason,
-            tongguanUseGod = tongguan.element,
-            tongguanReason = tongguan.reason,
-            comprehensiveUseGod = ranking[0].element,
-            comprehensiveJoyGod = ranking[1].element,
-            ranking = ranking,
-            interactionEvidence = strength.interaction.evidence,
-            transformationEvidence = strength.interaction.transformationEvidence,
-        )
+        return PaipanAlignedEngine.analyzeUseGod(cycles, dayStem, pattern, strength)
     }
 
     private fun simulateElements(

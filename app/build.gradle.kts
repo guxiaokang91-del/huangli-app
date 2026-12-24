@@ -11,10 +11,11 @@ android {
         applicationId = "com.example.huangli"
         minSdk = 26
         targetSdk = 37
-        versionCode = 90
-        versionName = "0.36.7"
+        versionCode = 91
+        versionName = "0.36.8"
         buildConfigField("String", "BACKEND_URL", "\"https://hl.srzxkj.com\"")
         buildConfigField("Boolean", "ALLOW_SELF_UPDATE", "true")
+        buildConfigField("Boolean", "IS_PLAY_CHANNEL", "false")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
@@ -27,6 +28,7 @@ android {
             isDefault = true
             applicationId = "com.example.huangli"
             buildConfigField("Boolean", "ALLOW_SELF_UPDATE", "true")
+            buildConfigField("Boolean", "IS_PLAY_CHANNEL", "false")
             ndk {
                 abiFilters += "arm64-v8a"
             }
@@ -36,6 +38,7 @@ android {
             applicationId = "com.srzxkj.huangli"
             targetSdk = 36
             buildConfigField("Boolean", "ALLOW_SELF_UPDATE", "false")
+            buildConfigField("Boolean", "IS_PLAY_CHANNEL", "true")
         }
     }
 

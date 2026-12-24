@@ -83,7 +83,7 @@ class TymeBaziCalculator : BaziCalculator {
             heavenlyStemNote = heavenlyStemRelations(cycles),
             earthlyBranchNote = earthlyBranchRelations(cycles),
             dayMasterProfile = BaziProfileAnalyzer.analyze(cycles, dayMaster),
-            boneWeight = BoneWeightCalculator.calculate(solarTime),
+            boneWeight = BoneWeightCalculator.calculate(solarTime, request.gender),
             luckCycle = calculateLuckCycle(
                 solarTime = solarTime,
                 gender = request.gender,

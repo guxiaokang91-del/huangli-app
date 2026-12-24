@@ -21,6 +21,7 @@ import com.example.huangli.data.AppContainer
 import com.example.huangli.ui.i18n.AppLocalization
 import com.example.huangli.ui.i18n.I18nText as Text
 import com.example.huangli.ui.i18n.LocalAppLanguage
+import com.example.huangli.ui.i18n.ResolvedLanguage
 import com.example.huangli.ui.i18n.resolveAuto
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,6 +74,8 @@ fun ElectionScreen(
     val favoritesRepository = remember { AppContainer.electionFavoritesRepository(context.applicationContext) }
     val favorites by favoritesRepository.state.collectAsStateWithLifecycle()
     var activityName by rememberSaveable { mutableStateOf(ElectionActivity.ENTER_HOME.name) }
+    var selectedCategoryIdx by rememberSaveable { mutableIntStateOf(0) }
+    var selectedCatalogTerm by rememberSaveable { mutableStateOf("入宅") }
     var customActivityInput by rememberSaveable { mutableStateOf("") }
     var customFallbackTerm by rememberSaveable { mutableStateOf("祈福") }
     val boundedInitialDate = initialDate.coerceIn(ElectionMinDate, ElectionMaxDate)
@@ -220,44 +223,116 @@ fun ElectionScreen(
             item {
                 ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("要办什么事", style = MaterialTheme.typography.titleMedium)
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ElectionActivity.entries.chunked(3).forEach { row ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    row.forEach { option ->
-                                        val isSelected = activity == option
-                                        Surface(
-                                            onClick = { change { activityName = option.name } },
-                                            modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-                                            contentColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
-                                            border = BorderStroke(
-                                                width = 1.dp,
-                                                color = if (isSelected) MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant,
-                                            ),
-                                        ) {
-                                            Text(
-                                                text = option.displayName,
-                                                fontSize = 12.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                textAlign = TextAlign.Center,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 6.dp, vertical = 8.dp),
-                                            )
+                        val isCustomTab = selectedCategoryIdx == ElectionCustomTermResolver.CATEGORY_CATALOG.size
+                        val currentDisplayTitle = if (activity == ElectionActivity.CUSTOM) {
+                            customActivityInput.trim().ifBlank { selectedCatalogTerm.ifBlank { "自定义事项" } }
+                        } else {
+                            activity.displayName
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("要办什么事", style = MaterialTheme.typography.titleMedium)
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Text(
+                                    text = "已选：$currentDisplayTitle",
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        // 5 大分类 + 自定义标签栏
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            ElectionCustomTermResolver.CATEGORY_CATALOG.forEachIndexed { idx, (catName, _) ->
+                                val active = selectedCategoryIdx == idx
+                                FilterChip(
+                                    selected = active,
+                                    onClick = { selectedCategoryIdx = idx },
+                                    label = { Text(catName, fontSize = 12.sp) },
+                                )
+                            }
+                            FilterChip(
+                                selected = isCustomTab,
+                                onClick = {
+                                    selectedCategoryIdx = ElectionCustomTermResolver.CATEGORY_CATALOG.size
+                                    change { activityName = ElectionActivity.CUSTOM.name }
+                                },
+                                label = { Text("自定义", fontSize = 12.sp) },
+                            )
+                        }
+                        if (!isCustomTab) {
+                            val isEn = LocalAppLanguage.current == ResolvedLanguage.EN
+                            val cols = if (isEn) 2 else 4
+                            val currentTerms = ElectionCustomTermResolver.CATEGORY_CATALOG[selectedCategoryIdx].second
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                currentTerms.chunked(cols).forEach { row ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        row.forEach { term ->
+                                            val isSelected = selectedCatalogTerm == term &&
+                                                (activity == ElectionCustomTermResolver.matchBuiltInActivity(term) ||
+                                                    (activity == ElectionActivity.CUSTOM && customActivityInput == term))
+                                            Surface(
+                                                onClick = {
+                                                    change {
+                                                        selectedCatalogTerm = term
+                                                        val builtIn = ElectionCustomTermResolver.matchBuiltInActivity(term)
+                                                        if (builtIn != null) {
+                                                            activityName = builtIn.name
+                                                            customActivityInput = ""
+                                                        } else {
+                                                            activityName = ElectionActivity.CUSTOM.name
+                                                            customActivityInput = term
+                                                        }
+                                                    }
+                                                },
+                                                modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                                                contentColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                                                border = BorderStroke(
+                                                    width = 1.dp,
+                                                    color = if (isSelected) MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant,
+                                                ),
+                                            ) {
+                                                Text(
+                                                    text = term,
+                                                    fontSize = if (isEn) 11.5.sp else 12.sp,
+                                                    lineHeight = if (isEn) 14.sp else 16.sp,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = if (isEn) 2 else 1,
+                                                    softWrap = isEn,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(
+                                                            horizontal = if (isEn) 8.dp else 4.dp,
+                                                            vertical = 8.dp,
+                                                        ),
+                                                )
+                                            }
                                         }
-                                    }
-                                    repeat(3 - row.size) {
-                                        Spacer(Modifier.weight(1f))
+                                        repeat(cols - row.size) {
+                                            Spacer(Modifier.weight(1f))
+                                        }
                                     }
                                 }
                             }
                         }
-                        if (activity == ElectionActivity.CUSTOM) {
+                        if (isCustomTab && activity == ElectionActivity.CUSTOM) {
                             val autoResolvedTerm = remember(customActivityInput) {
                                 ElectionCustomTermResolver.resolve(customActivityInput)
                             }

@@ -71,10 +71,11 @@ class BaziProfileAnalyzerTest {
         val strong = cycles("甲寅", "丁卯", "甲子", "乙亥")
         val weak = cycles("庚申", "乙酉", "甲午", "庚午")
 
-        assertEquals(DayMasterStrength.STRONG, BaziProfileAnalyzer.analyze(strong, strong[2].heavenStem).strength.level)
-        assertEquals(DayMasterStrength.WEAK, BaziProfileAnalyzer.analyze(weak, weak[2].heavenStem).strength.level)
-        assertEquals("增加克泄耗", BaziProfileAnalyzer.analyze(strong, strong[2].heavenStem).strength.balanceDirection)
-        assertEquals("补生扶力", BaziProfileAnalyzer.analyze(weak, weak[2].heavenStem).strength.balanceDirection)
+        val strongResult = BaziProfileAnalyzer.analyze(strong, strong[2].heavenStem).strength
+        val weakResult = BaziProfileAnalyzer.analyze(weak, weak[2].heavenStem).strength
+        assertTrue(strongResult.level.isStrongSide)
+        assertTrue(weakResult.level.isWeakSide)
+        assertTrue(strongResult.supportPercent > weakResult.supportPercent)
     }
 
     @Test

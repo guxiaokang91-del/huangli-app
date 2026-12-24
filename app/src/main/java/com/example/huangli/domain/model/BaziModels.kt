@@ -121,19 +121,20 @@ data class LuckCycle(
 )
 
 enum class DayMasterStrength(val displayName: String) {
+    FOLLOW_STRONG("从强"),
     STRONG("身强"),
     SLIGHTLY_STRONG("身偏强"),
     BALANCED("均衡"),
     SLIGHTLY_WEAK("身偏弱"),
     WEAK("身弱"),
-    EXTREMELY_WEAK("极弱"),
+    EXTREMELY_WEAK("从弱"),
     ;
 
     val isWeakSide: Boolean
         get() = this in setOf(SLIGHTLY_WEAK, WEAK, EXTREMELY_WEAK)
 
     val isStrongSide: Boolean
-        get() = this in setOf(SLIGHTLY_STRONG, STRONG)
+        get() = this in setOf(FOLLOW_STRONG, STRONG, SLIGHTLY_STRONG)
 }
 
 data class DayMasterStrengthResult(

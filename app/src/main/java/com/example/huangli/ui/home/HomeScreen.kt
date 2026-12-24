@@ -1629,6 +1629,7 @@ private fun CompactDetailCell(
     modifier: Modifier = Modifier,
     onCellClick: ((String, String) -> Unit)? = null,
 ) {
+    val isYellowDeity = label == "十二天神" && value.contains("黄道")
     Surface(
         modifier = if (onCellClick != null) {
             modifier.clip(RoundedCornerShape(14.dp)).clickable { onCellClick(label, value) }
@@ -1636,7 +1637,8 @@ private fun CompactDetailCell(
             modifier
         },
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f),
+        color = if (isYellowDeity) Color(0xFFFFF3D1) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f),
+        border = if (isYellowDeity) androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE0B354)) else null,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
@@ -1652,6 +1654,7 @@ private fun CompactDetailCell(
                     modifier = Modifier.weight(1f).padding(end = 4.dp),
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isYellowDeity) FontWeight.Bold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1665,7 +1668,12 @@ private fun CompactDetailCell(
                     )
                 }
             }
-            Text(value.ifBlank { "无" }, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = value.ifBlank { "无" },
+                color = if (isYellowDeity) Color(0xFF8F1622) else MaterialTheme.colorScheme.onSurface,
+                fontWeight = if (isYellowDeity) FontWeight.Bold else FontWeight.Normal,
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
     }
 }

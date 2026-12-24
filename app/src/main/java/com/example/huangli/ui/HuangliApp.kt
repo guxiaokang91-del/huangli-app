@@ -67,8 +67,12 @@ import com.example.huangli.ui.i18n.I18nText as Text
 import com.example.huangli.ui.ledger.LedgerScreen
 import com.example.huangli.ui.notes.NotesScreen
 import com.example.huangli.ui.remote.FixedAdvertisement
+import com.example.huangli.ui.remote.PlayReviewPolicy
+import com.example.huangli.ui.remote.PlayReviewPromptDialog
+import com.example.huangli.ui.remote.PlayReviewStore
 import com.example.huangli.ui.remote.SplashAdvertisement
 import com.example.huangli.ui.remote.UpdatePrompt
+import kotlinx.coroutines.delay
 import com.example.huangli.ui.settings.BirthProfileScreen
 import com.example.huangli.ui.settings.SettingsScreen
 import com.example.huangli.widget.HuangliAppWidgetProvider
@@ -559,6 +563,44 @@ fun HuangliApp(
         UpdatePrompt(
             version = requireNotNull(remoteVersion),
             onDismiss = { dismissedVersionCode = requireNotNull(remoteVersion).versionCode },
+        )
+    }
+
+    var showPlayReviewPrompt by rememberSaveable { mutableStateOf(false) }
+    var playReviewHandledThisSession by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!BuildConfig.IS_PLAY_CHANNEL) return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        val updated = PlayReviewPolicy.recordLaunch(PlayReviewStore.load(context), now)
+        PlayReviewStore.save(context, updated)
+        if (PlayReviewPolicy.shouldPrompt(updated, now, isPlayChannel = true)) {
+            delay(PlayReviewPolicy.randomShowDelayMs())
+            if (!playReviewHandledThisSession) {
+                showPlayReviewPrompt = true
+            }
+        }
+    }
+
+    if (BuildConfig.IS_PLAY_CHANNEL && showPlayReviewPrompt && !showingSplash && !showingVersion) {
+        PlayReviewPromptDialog(
+            onRateNow = {
+                playReviewHandledThisSession = true
+                showPlayReviewPrompt = false
+                PlayReviewStore.save(context, PlayReviewPolicy.onRatedOrOptOut(PlayReviewStore.load(context)))
+            },
+            onLater = {
+                playReviewHandledThisSession = true
+                showPlayReviewPrompt = false
+                PlayReviewStore.save(
+                    context,
+                    PlayReviewPolicy.onDeferred(PlayReviewStore.load(context), System.currentTimeMillis()),
+                )
+            },
+            onNever = {
+                playReviewHandledThisSession = true
+                showPlayReviewPrompt = false
+                PlayReviewStore.save(context, PlayReviewPolicy.onRatedOrOptOut(PlayReviewStore.load(context)))
+            },
         )
     }
 }
